@@ -1,0 +1,65 @@
+// The foil star, its five foil colours, and the parent faces that go on it.
+const INK = '#16294A';
+
+export const FOILS = {
+  gold:   ['#FFD84A', '#F5B70A', '#D99400'],
+  red:    ['#FF7A66', '#E2402F', '#B52A1E'],
+  blue:   ['#7DB9FF', '#3E86E0', '#2561B0'],
+  green:  ['#7FDB8B', '#35A853', '#22803B'],
+  silver: ['#F2F5F9', '#C6D0DC', '#9BA8B8'],
+};
+
+const pts = [];
+for (let i = 0; i < 10; i++) {
+  const r = i % 2 ? 25 : 43, a = (i * 36 - 90) * Math.PI / 180;
+  pts.push([50 + r * Math.cos(a), 53 + r * Math.sin(a)].map(n => +n.toFixed(1)));
+}
+const outline = pts.map(p => p.join(',')).join(' ');
+
+// Embossed foil: each point of the star has a lit side and a shaded side.
+function star(foil) {
+  const [hi, mid, lo] = FOILS[foil] || FOILS.gold;
+  const facets = pts.map((p, i) => {
+    const q = pts[(i + 1) % 10];
+    return `<path d="M50 53L${p}L${q}Z" fill="${i % 2 ? hi : mid}"/>`;
+  }).join('');
+  return `<polygon points="${outline}" fill="${mid}" stroke="${lo}" stroke-width="11" stroke-linejoin="round"/>
+    <polygon points="${outline}" fill="${mid}" stroke="${mid}" stroke-width="6" stroke-linejoin="round"/>${facets}`;
+}
+
+const line = `fill="none" stroke="${INK}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"`;
+const eyes = `<circle cx="41" cy="48" r="3.4" fill="${INK}"/><circle cx="59" cy="48" r="3.4" fill="${INK}"/>`;
+const smile = `<path d="M42 60q8 7 16 0" ${line}/>`;
+
+const PARTS = {
+  specs: `<path d="M36 38.500q5-3 9 0M55 37q5-4 9-1" ${line}/>
+    <circle cx="41" cy="45.500" r="3.200" fill="${INK}"/><circle cx="59" cy="45.500" r="3.200" fill="${INK}"/>
+    <g fill="#fff" fill-opacity=".85" stroke="${INK}" stroke-width="2.800"><rect x="31.500" y="50" width="16" height="10.500" rx="5"/><rect x="52.500" y="50" width="16" height="10.500" rx="5"/></g>
+    <path d="M47.500 54q2.500-2 5 0M31.500 53l-6-3M68.500 53l6-3" ${line}/><path d="M45 67.500h9q2 0 3-2" ${line}/>`,
+  mustache: `${eyes}<path d="M50 56c-4-4-10-2-12 2-1 2-3 3-5 2 2 6 13 7 17 1 4 6 15 5 17-1-2 1-4 0-5-2-2-4-8-6-12-2z" fill="${INK}"/><path d="M46 68q4 3 8 0" ${line}/>`,
+  curlers: `${eyes}${smile}<g fill="#FF9EC4" stroke="${INK}" stroke-width="2.400"><rect x="28" y="24" width="15" height="10" rx="4" transform="rotate(-24 35 29)"/><rect x="42.500" y="15" width="15" height="10" rx="4"/><rect x="57" y="24" width="15" height="10" rx="4" transform="rotate(24 65 29)"/></g>`,
+  cap: `${eyes}${smile}<path d="M31 35c0-13 8-20 19-20s19 7 19 20z" fill="#2561B0" stroke="${INK}" stroke-width="2.600" stroke-linejoin="round"/><path d="M29 35h50q3 0 1 3-3 3-10 3H31q-4 0-2-6z" fill="#16429A" stroke="${INK}" stroke-width="2.600" stroke-linejoin="round"/>`,
+  shades: `<path d="M30 43h40v4q-1 10-10 10-8 0-9-9h-2q-1 9-9 9-9 0-10-10z" fill="${INK}"/><path d="M35 46l5 6M56 46l5 6" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/><path d="M43 64q8 4 15-2" ${line}/>`,
+  beard: `${eyes}<path d="M31 53q4 6 11 3 8-3 16 0 7 3 11-3 1 13-6 18-6 5-13 5t-13-5q-7-5-6-18z" fill="#8A5A34" stroke="${INK}" stroke-width="2.400" stroke-linejoin="round"/><path d="M44 63q6 4 12 0" stroke="#fff" stroke-width="2.800" stroke-linecap="round" fill="none"/>`,
+  sunhat: `<path d="M36 49q5-5 9 0M55 49q5-5 9 0M36 48l-3-2M64 48l3-2" ${line}/><path d="M43 60q7 8 14 0z" fill="#D93A2B" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M33 32c1-13 7-20 17-20s16 7 17 20z" fill="#F6E3B0" stroke="${INK}" stroke-width="2.6"/><path d="M33 32l1.500-7h31L67 32z" fill="#E2559A" stroke="${INK}" stroke-width="2.2"/><ellipse cx="50" cy="34" rx="33" ry="6" fill="#F6E3B0" stroke="${INK}" stroke-width="2.6"/>`,
+  plain: `${eyes}${smile}`,
+};
+export const FACES = {
+  specs: 'Over the glasses', mustache: 'Mustache', curlers: 'Curlers', cap: 'Bowler hat',
+  shades: 'Shades', beard: 'Beard', sunhat: 'Sun hat', plain: 'Classic',
+};
+
+export const mascot = (face, foil) =>
+  `<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">${star(foil)}${PARTS[face] || PARTS.plain}</svg>`;
+
+export const mascotFile = (face, foil) =>
+  mascot(face, foil).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" ');
+
+// Shared shapes, defined once and stamped with <use>.
+export const SPRITES = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="s-star" viewBox="0 0 100 100">${star('gold')}</symbol>
+  <symbol id="s-slot" viewBox="0 0 100 100"><polygon points="${outline}" fill="#EAF1F9" stroke="#B4C8DE" stroke-width="3" stroke-dasharray="6 5" stroke-linejoin="round"/></symbol>
+  <symbol id="s-strike" viewBox="0 0 100 100"><path d="M22 20Q48 52 80 82M79 18Q50 46 20 81" fill="none" stroke="#C92A1C" stroke-width="15" stroke-linecap="round"/></symbol>
+  <symbol id="s-gift" viewBox="0 0 100 100"><path d="M18 46h64v38H18z" fill="#35A853"/><path d="M12 30h76v18H12z" fill="#22803B"/><path d="M43 30h14v54H43z" fill="#FFD84A"/><path d="M50 30C38 6 20 14 30 28zM50 30C62 6 80 14 70 28z" fill="none" stroke="#D99400" stroke-width="7" stroke-linejoin="round"/></symbol>
+</defs></svg>`;
+export const icon = name => `<svg class="ic" aria-hidden="true"><use href="#s-${name}"/></svg>`;

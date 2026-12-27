@@ -1,0 +1,43 @@
+<img src="icons/icon-192.png" width="96" alt="">
+
+# Raising Parents
+
+Gold star charts for the people who raised you.
+
+- **Parties and charts.** Start a party, then add a sticker chart for each parent.
+- **Stars and strikes.** Gold star +1, super star +3, strike −1, each with an optional reason.
+- **Grounded.** Three strikes in 7 days gets the stamp.
+- **Rewards.** Set a star goal and a prize, then hand it over when they earn it.
+- **Tattle box.** Guests can suggest stars and strikes, and parents can appeal. An owner decides.
+- **Report cards.** Save a graded image for the family chat.
+
+Anyone with the party link can look. Only people with the owner key can change boards.
+
+## Put it on GitHub Pages
+
+1. In this repo, go to **Settings > Pages**, choose **Deploy from a branch**, then `main` and `/ (root)`.
+2. Open <https://teprice92.github.io/raising-parents/> after a minute or two.
+
+There is no build step. If you host a copy somewhere else, update `og:image` in `index.html` so link previews show the icon.
+
+## Turn on sharing
+
+GitHub Pages only serves files, so shared boards live in a free Firebase database. Until you connect one, the app runs in practice mode and saves to a single browser. Menu names in Firebase may differ slightly from these.
+
+1. At <https://console.firebase.google.com>, create a project. The free Spark plan is enough, and you can skip Analytics.
+2. **Authentication > Sign-in method**: enable **Anonymous**.
+3. **Realtime Database**: create a database in **locked mode**.
+4. On its **Rules** tab, replace everything with the contents of `database.rules.json` and publish. **Don't skip this: these rules are what enforce the owner key.**
+5. **Project settings > Your apps**: add a web app and copy its config values into `config.js`. Make sure `databaseURL` is there; it's on the Realtime Database page if not.
+6. Commit and push.
+
+The config values are meant to be public, so committing them is fine.
+
+## Good to know
+
+- **Lost owner key:** in the Firebase console, open Realtime Database and find `secrets/<party code>`. The party code is the last part of the party link.
+- **Leaked owner key:** Settings > Change key locks out everyone using the old one.
+- **Privacy:** anyone who has a party link can read that party's boards, so treat the link like a group chat invite.
+- **Who can start parties:** anyone who finds your site can start their own, using your free quota.
+
+`vendor/firebase.js` is the official Firebase SDK 13.5.1 (app, auth, database) bundled into one file. Fonts are Titan One and Andika, licensed under the OFL.
