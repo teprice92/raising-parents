@@ -20,7 +20,7 @@ Gold star charts for the people who raised you.
 - **Parent Bingo and Head to head.** One shared bingo card with squares owners can edit, and a stat-by-stat face-off.
 - **Horoscopes.** A new one for each parent every day, on their full record.
 - **Photos.** Owners can add a photo of each parent. It shows in their star, on posters and in the Gazette. Photos are stored in your database, never in this repository, and anyone with the party link can see them.
-- **Themes.** Six looks, each with its own scene. Everyone can pick one for their device, and owners can set the party's.
+- **Themes.** Eight looks, each with its own scene. Everyone can pick one for their device, and owners can set the party's.
 - **The Gazette.** A front page written from the week's record. Owners can edit it for everyone.
 - **Trading cards.** One per parent, with stats owners can edit.
 - **Predictions.** Guess who gets grounded next. The app keeps score.
@@ -29,7 +29,7 @@ Gold star charts for the people who raised you.
 - **Tattle box.** Guests can suggest adding or removing a star, and parents can appeal a removal. An owner decides.
 - **Report cards.** Save a graded image for the family chat. Owners can edit the grade, comments and sign-off first.
 
-Anyone with the party link can look. Only people with the owner key can change boards.
+Anyone with the party link can look. Only people with the owner key can change boards. To add a co-owner, tap Invite people and send them the owner link.
 
 ## Put it on GitHub Pages
 

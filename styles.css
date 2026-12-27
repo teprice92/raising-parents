@@ -74,6 +74,12 @@ h2:has(> .pic) { display: flex; align-items: center; gap: 10px; }
 .looks label { padding: 5px 5px 8px; font-weight: 700; }
 .looks img { border: 0; border-radius: 6px; margin-bottom: 5px; height: auto; }
 
+.welcome { max-width: 520px; margin: 0 auto; text-align: center; }
+.welcome > svg { width: 120px; margin-top: 12px; overflow: visible; }
+.welcome h1 { font-size: 1.9rem; margin: 6px 0 10px; }
+.welcome form { text-align: left; margin: 18px 0 8px; }
+.welcome form button { width: 100%; }
+
 /* Photo cropper */
 .crop { position: relative; width: min(260px, 100%); margin: 0 auto; }
 .crop canvas { display: block; width: 100%; border-radius: 8px; cursor: grab; touch-action: none; }
@@ -216,6 +222,7 @@ td.win { background: #FFF0B8; }
 dialog { width: min(500px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; border: 0; border-radius: 12px; padding: 22px; color: var(--ink); background: #fff; }
 dialog::backdrop { background: #0D1B33B3; }
 dialog h2 { font-size: 1.6rem; }
+dialog h3 { font-size: 1.2rem; }
 dialog form > * + *, dialog .stack > * + * { margin-top: 16px; }
 fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; }

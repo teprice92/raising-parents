@@ -5,6 +5,8 @@ export const THEMES = {
   den: { name: '1970s den', wall: '#7A4420', deep: '#54290D', trim: '#F0A030', rule: '#EBD7BC', tint: '#FBF1E3' },
   cookout: { name: 'Cookout', wall: '#35752A', deep: '#24531C', trim: '#E8432F', rule: '#D2E6C6', tint: '#EEF6E8' },
   court: { name: 'Family court', wall: '#6E1F2E', deep: '#4A111D', trim: '#D9A93F', rule: '#E9D3D4', tint: '#F8EEEE' },
+  drivethru: { name: 'Crackdonald’s', wall: '#B3201A', deep: '#7C120E', trim: '#FFC72C', rule: '#F3D9C9', tint: '#FDF3E7' },
+  gameday: { name: 'Broncos game day', wall: '#12305E', deep: '#0A1E3D', trim: '#FB4F14', rule: '#F6D5C4', tint: '#FDF0E9' },
   space: { name: 'Outer space', wall: '#2B2460', deep: '#171140', trim: '#A98BF5', rule: '#D8D1F3', tint: '#EFECFB' },
 };
 let current;

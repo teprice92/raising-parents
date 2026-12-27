@@ -53,6 +53,14 @@ const newId = () => pick('abcdefghjkmnpqrstuvwxyz23456789', 10);
 const newKey = () => 'STAR-' + pick('ABCDEFGHJKMNPQRSTUVWXYZ23456789', 16).match(/.{4}/g).join('-');
 const partyLink = pid => `${location.origin}${location.pathname}#/p/${pid}`;
 
+// An owner link is the party link plus the key. The key sits after the #, which browsers never send to a
+// server, and it's moved out of the address as soon as the link opens so it can't be copied or bookmarked by accident.
+const INVITE = 'raising-parents:invite';
+const ownerLink = pid => `${partyLink(pid)}?owner=${me.parties[pid].key}`;
+const readKey = text => 'STAR-' + ((/[?&]owner=([\w-]+)/i.exec(text)?.[1] || text).toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^STAR/, '').match(/.{1,4}/g) || []).join('-');
+const invitation = pid => { const i = JSON.parse(sessionStorage.getItem(INVITE) || 'null'); return i?.pid === pid ? i.key : null; };
+const dropInvitation = () => sessionStorage.removeItem(INVITE);
+
 // The address on iPhones carries your name (#/p/code?name=Sam) for the home screen icon to save.
 // Only the installed app reads it: a link copied out of Safari must not sign someone in as you.
 const installed = navigator.standalone === true;
@@ -66,6 +74,13 @@ function readAddress() {
   const [path, query] = location.hash.split('?');
   const name = new URLSearchParams(query).get('name')?.trim().slice(0, 24);
   if (installed && name && !me.name) { me.name = name; saveMe(); }
+  const pid = path.split('/')[2];
+  if (pid && new URLSearchParams(query).get('owner')) {
+    const key = readKey(location.hash);
+    if (me.parties[pid]?.key === key) { dropInvitation(); toast('You’re already an owner here'); }
+    else sessionStorage.setItem(INVITE, JSON.stringify({ pid, key }));
+    history.replaceState(null, '', path);
+  }
   return path.split('/');
 }
 
@@ -206,6 +221,7 @@ function render() {
   }
   const { meta } = S.party, boards = Object.keys(S.party.boards || {});
   if (S.bid && !S.party.boards?.[S.bid]) { location.hash = `#/p/${S.pid}`; return; }
+  if (!S.owner && invitation(S.pid)) return welcome();
   const joined = S.members[store.uid], inside = S.bid || S.view === 'bingo';
   wear(me.theme || S.party.theme, !inside);
   const people = rows(S.members).sort((a, b) => a.at - b.at);
@@ -213,7 +229,7 @@ function render() {
     <a class="crumb" href="${inside ? `#/p/${S.pid}` : '#/'}">← ${inside ? esc(meta.name) : 'All parties'}</a>
     ${inside ? '' : `<h1>${esc(meta.name)}</h1>
     <div class="row">${S.owner ? '<span class="badge">Owner</span>' : ''}
-      <button id="b-share" data-act="share">Invite people</button>
+      ${S.owner ? '' : '<button class="gold" id="b-key" data-act="unlock">Become an owner</button>'}<button id="b-share" data-act="share">Invite people</button>
       ${S.owner ? '<button id="b-add" data-act="add">Add a parent</button><button id="b-set" data-act="settings">Settings</button>' : ''}</div>
     ${people.length ? `<p class="party-people">At the party: ${people.map(p => esc(p.name)).join(', ')}${S.owner ? ' <button class="link" id="b-people" data-act="people">Manage</button>' : ''}</p>` : ''}`}
   </header>
@@ -235,11 +251,24 @@ function render() {
         <p>${S.owner ? 'Add one and start handing out stars.' : 'The owner hasn’t added anyone yet.'}</p>
         ${S.owner ? '<button class="gold" id="b-add2" data-act="add">Add a parent</button>' : ''}</section>`) + (stats.length ? predictions(stats) + bounties() + games(stats) : '');
   }
-  const foot = `<footer class="foot">${S.owner ? '' : 'Only owners can give stars. <button class="link" id="b-key" data-act="unlock">Enter owner key</button>'}${window.isIOS && !installed && joined ? '<p>To keep this party on your home screen, tap Share, then Add to Home Screen.</p>' : ''}<p><button class="link" id="b-theme" data-act="theme">Change theme</button> <button class="link" id="b-mute" data-act="mute" aria-pressed="${!me.mute}">Sound: ${me.mute ? 'off' : 'on'}</button></p></footer>`;
+  const foot = `<footer class="foot">${S.owner ? '' : 'Only owners can give stars. <button class="link" id="b-key2" data-act="unlock">Become an owner</button>'}${window.isIOS && !installed && joined ? '<p>To keep this party on your home screen, tap Share, then Add to Home Screen.</p>' : ''}<p><button class="link" id="b-theme" data-act="theme">Change theme</button> <button class="link" id="b-mute" data-act="mute" aria-pressed="${!me.mute}">Sound: ${me.mute ? 'off' : 'on'}</button></p></footer>`;
   // Don't yank a half-typed name away when someone else's update arrives.
   const typed = $('#hi')?.value;
   paint(header + body + foot, S.bid ? S.party.boards[S.bid].name : meta.name);
   if (typed && $('#hi')) $('#hi').value = typed;
+}
+
+// Where an owner link lands: one name, one button.
+function welcome() {
+  if ($('#accept')) return; // already up, and maybe half filled in
+  wear(me.theme || S.party.theme, true);
+  const { name } = S.party.meta;
+  paint(`${practiceNote()}<section class="paper welcome">${mascot('specs', 'gold', 'joy', true)}<h1>You’re invited to be an owner</h1>
+    <p>Owners of <strong>${esc(name)}</strong> can give and take away stars, add parents and change the settings.</p>
+    <form id="accept" class="stack" data-form="accept">
+      <div><label for="f-from">Your name</label><input id="f-from" name="name" maxlength="24" required value="${esc(S.members[store.uid]?.name || me.name)}" autocomplete="given-name"></div>
+      <p class="err" role="alert"></p><button class="gold">Become an owner</button></form>
+    <button class="link" data-act="just-look">No thanks, just let me look</button></section>`, 'Become an owner');
 }
 
 // The party's own sentences if an owner has set them, otherwise the originals.
@@ -419,7 +448,8 @@ function settingsDialog() {
     ${buttons('Save')}
     <h3>Double star day</h3><div><button type="button" data-act="double">${S.party.double?.date >= today() ? 'Change or cancel' : 'Plan one'}</button></div>
     <h3>Wheel of Consequences</h3><div><button type="button" data-act="wheel-edit">Edit sentences</button></div>
-    <h3>Owner key</h3><p>Anyone with this key can give stars, edit boards and end the party. Share it only with co-owners.</p>
+    <h3>Owner key</h3><p>Anyone with this key can give stars, edit boards and end the party. The easiest way to add a co-owner is to send them an owner link.</p>
+    <div><button type="button" class="gold" data-act="share">Invite an owner</button></div>
     <p class="key">${esc(me.parties[S.pid].key)}</p>
     <div class="row"><button type="button" data-act="copy" data-text="${esc(me.parties[S.pid].key)}">Copy key</button><button type="button" data-act="rotate">Change key</button><button type="button" data-act="lock">Lock this device</button></div>
     <button type="button" class="link danger" data-act="end-party">End party and delete everything</button></form>`);
@@ -775,7 +805,8 @@ const forms = {
   async join(d) {
     const id = d.code.trim().match(/(?:^|#\/p\/)([a-z0-9]{10})(?:[/?]|$)/i)?.[1].toLowerCase();
     if (!id) throw new Say('That doesn’t look like a party link. Codes are 10 letters and numbers.');
-    location.hash = `#/p/${id}`;
+    const owner = /[?&]owner=[\w-]+/i.exec(d.code)?.[0].slice(1);
+    location.hash = `#/p/${id}${owner ? '?' + owner : ''}`;
   },
   async hello(d) {
     const name = d.name.trim(); if (!name) return;
@@ -867,8 +898,19 @@ const forms = {
     await newRules(store.set(P('wheel'), list));
     dlg.close(); toast('Wheel saved');
   },
+  async accept(d) {
+    const { pid } = S, key = invitation(pid), name = d.name.trim();
+    if (!name) throw new Say('Add your name first, so people know who gave the stars.');
+    try { await store.set(`admins/${pid}/${store.uid}`, key); }
+    catch (e) { throw denied(e) ? new Say('This owner link has been turned off. Ask an owner to send you a new one.') : e; }
+    me.parties[pid] = { ...me.parties[pid], name: S.party.meta.name, key }; me.name = name; saveMe();
+    dropInvitation();
+    store.set(`members/${pid}/${store.uid}`, { name, at: S.members[store.uid]?.at || store.now() }).catch(failed);
+    S.owner = true; render(); watchInbox(); toast('You’re an owner now. Go give some stars!');
+  },
   async unlock(d) {
-    const key = 'STAR-' + (d.key.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^STAR/, '').match(/.{1,4}/g) || []).join('-'), { pid } = S;
+    if (d.key.includes('#/p/') && !/[?&]owner=/i.test(d.key)) throw new Say('That’s the guest link. Ask an owner for the owner link instead.');
+    const key = readKey(d.key), { pid } = S;
     try { await claim(pid, key); }
     catch (e) { throw denied(e) ? new Error('That key doesn’t open this party.') : e; }
     me.parties[pid] = { ...me.parties[pid], key }; saveMe();
@@ -971,14 +1013,22 @@ const acts = {
   appeal: d => open(`<form data-form="appeal" data-b="${esc(d.b)}" data-e="${esc(d.e)}"><h2>Appeal this decision</h2>
     <p>“${esc(S.party.events[d.e]?.reason || 'No reason given')}”</p>
     <div><label for="f-reason">Your defense <span class="hint">(optional)</span></label><input id="f-reason" name="reason" maxlength="140" autocomplete="off"><div class="chips"><button type="button" class="gold" data-act="excuse">Make up an excuse</button>${chips('appeal')}</div></div>${nameField()}${buttons('File appeal')}</form>`),
-  unlock: () => open(`<form data-form="unlock"><h2>Enter owner key</h2><div><label for="f-key">Owner key</label><input id="f-key" name="key" required autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="STAR-XXXX-XXXX-XXXX-XXXX"></div>${nameField()}${buttons('Unlock')}</form>`),
+  unlock: () => open(`<form data-form="unlock"><h2>Become an owner</h2><p>Owners can give stars, add parents and change the settings.</p>
+    <p>The easy way: ask an owner to tap <strong>Invite people</strong> and send you an <strong>owner link</strong>. Or paste the link or the owner key here.</p>
+    <div><label for="f-key">Owner link or key</label><input id="f-key" name="key" required autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="STAR-XXXX-XXXX-XXXX-XXXX"></div>${nameField()}${buttons('Become an owner')}</form>`),
+  'just-look': () => { dropInvitation(); app.innerHTML = ''; render(); },
   share() {
-    const url = partyLink(S.pid);
-    open(`<div class="stack"><h2>Invite people</h2><p>Anyone with this link can join and look. They can’t change anything without the owner key.</p>
-      ${store.shared ? '' : '<p class="notice">Practice mode: this link only works in this browser.</p>'}
-      <p class="key">${esc(url)}</p><div class="row end"><button data-act="close">Close</button>${navigator.share ? '<button data-act="send">Send…</button>' : ''}<button class="gold" data-act="copy" data-text="${esc(url)}">Copy link</button></div></div>`);
+    const url = partyLink(S.pid), send = to => navigator.share ? `<button data-act="send" data-to="${to}">Send…</button>` : '';
+    open(`<div class="stack"><h2>Invite people</h2>${store.shared ? '' : '<p class="notice">Practice mode: these links only work in this browser.</p>'}
+      ${S.owner ? '<h3>To look and play along</h3>' : ''}<p>Anyone with this link can join and look. They can’t change the boards.</p>
+      <p class="key">${esc(url)}</p><div class="row">${send('guest')}<button class="gold" data-act="copy" data-text="${esc(url)}">Copy ${S.owner ? 'guest link' : 'link'}</button></div>
+      ${S.owner ? `<h3>To help run the party</h3><p>This link opens a page where they add their name and become an owner, just like you.</p>
+      <div class="row">${send('owner')}<button class="gold" id="copy-owner" data-act="copy" data-text="${esc(ownerLink(S.pid))}">Copy owner link</button></div>
+      <p class="hint">Anyone who opens the owner link can become an owner, so don’t post it in the family group chat. Changing the key in Settings turns the link off, but it also locks out your co-owners until you send them a new one.</p>` : ''}
+      <div class="row end"><button data-act="close">Close</button></div></div>`);
   },
-  send: () => navigator.share({ title: S.party.meta.name, text: 'You’re being graded.', url: partyLink(S.pid) }).catch(() => {}),
+  send: d => navigator.share(d.to === 'owner' ? { title: S.party.meta.name, text: `Help me run ${S.party.meta.name}. This link makes you an owner:`, url: ownerLink(S.pid) }
+    : { title: S.party.meta.name, text: 'You’re being graded.', url: partyLink(S.pid) }).catch(() => {}),
   erase(d) {
     const { id, ...old } = { id: d.e, ...S.party.events[d.e] };
     store.set(P(`events/${id}`), null).catch(failed);
