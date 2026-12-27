@@ -75,6 +75,14 @@ let S = {};
 const isOwner = () => S.owner;
 const rows = obj => Object.entries(obj || {}).map(([id, v]) => ({ id, ...v }));
 
+// Photos arrive as text. Turning each into a blob address once keeps the page light.
+const photoUrls = new Map();
+function photoOf(bid) {
+  const data = S.photos?.[bid];
+  if (typeof data !== 'string' || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data)) return '';
+  if (!photoUrls.has(data)) photoUrls.set(data, URL.createObjectURL(new Blob([Uint8Array.from(atob(data.slice(23)), c => c.charCodeAt(0))], { type: 'image/jpeg' })));
+  return photoUrls.get(data);
+}
 function boardStats(bid) {
   const board = S.party.boards[bid];
   const events = rows(S.party.events).filter(e => e.board === bid).sort((a, b) => b.at - a.at);
@@ -89,7 +97,7 @@ function boardStats(bid) {
     : part < 2 ? 'Teacher’s pet' : 'Fridge material';
   const { since } = groundings(events);
   const sentence = since !== null && events.find(e => isSentence(e) && e.at >= since);
-  return { ...board, id: bid, events, score, title, sentence, mood: moodFor(score, board.goal) };
+  return { ...board, id: bid, photo: photoOf(bid), events, score, title, sentence, mood: moodFor(score, board.goal) };
 }
 
 // ---- Routing ----
@@ -99,7 +107,7 @@ async function route() {
   const [, p, pid, view, id] = readAddress(), bid = view === 'b' ? id : undefined;
   scrollTo(0, 0);
   if (p !== 'p' || !/^[a-z0-9]{10}$/.test(pid || '')) { S = {}; return renderHome(); }
-  const mine = S = { pid, bid, view, owner: false, party: undefined, members: {}, inbox: {}, reactions: null, guesses: null };
+  const mine = S = { pid, bid, view, owner: false, party: undefined, members: {}, inbox: {}, reactions: null, guesses: null, photos: null };
   app.innerHTML = '<p class="loading">Finding the party…</p>';
   setTimeout(() => {
     if (S === mine && S.party === undefined && $('.loading')) $('.loading').textContent = 'Still looking. Check your internet connection.';
@@ -109,6 +117,7 @@ async function route() {
   stops.push(store.watch(`members/${pid}`, v => { S.members = v || {}; render(); }));
   // Refused until the newest database rules are published; the app just hides reactions then.
   stops.push(store.watch(`reactions/${pid}`, v => { S.reactions = v || {}; render(); }, () => {}));
+  stops.push(store.watch(`photos/${pid}`, v => { S.photos = v || {}; render(); }, () => {}));
   stops.push(store.watch(`predictions/${pid}`, v => { S.guesses = v || {}; render(); }, () => {}));
   const key = me.parties[pid]?.key;
   if (key) {
@@ -252,7 +261,7 @@ function predictions(stats) {
   const top = here.filter(p => p.right).sort((a, b) => b.right - a.right);
   return `<section class="paper inbox below"><h2>${pic('predict')} Who gets grounded next?</h2>
     ${!open.length ? '<p>Everyone is already grounded. Impressive.</p>' : !S.members[store.uid] ? '<p>Join the party to make a guess.</p>'
-    : `<div class="row guesses">${open.map(b => `<button id="g-${esc(b.id)}" data-act="guess" data-b="${esc(b.id)}" aria-pressed="${mine === b.id}">${mascot(b.face, b.foil, b.mood)}${esc(b.name)}</button>`).join('')}</div>
+    : `<div class="row guesses">${open.map(b => `<button id="g-${esc(b.id)}" data-act="guess" data-b="${esc(b.id)}" aria-pressed="${mine === b.id}">${mascot(b.face, b.foil, b.mood, false, b.photo)}${esc(b.name)}</button>`).join('')}</div>
       <p class="hint">${mine ? 'Guess locked in. You can change it until someone gets grounded.' : 'Pick one. Guesses reset each time someone gets grounded.'} ${inNow ? `${inNow} ${inNow === 1 ? 'guess' : 'guesses'} in.` : ''}</p>`}
     ${top.length ? `<h3>Who knows them best</h3><ol class="ranks">${top.slice(0, 5).map(p => `<li><strong>${esc(S.members[p.uid].name)}</strong> ${p.right} of ${rounds} right</li>`).join('')}</ol>` : ''}</section>`;
 }
@@ -316,7 +325,7 @@ function chart(b, solo) {
   const last = b.events.find(e => e !== b.sentence), met = b.score >= b.goal, reward = b.reward ? esc(b.reward) : 'Bragging rights';
   const left = b.goal - b.score;
   return `<article class="paper chart" id="c-${esc(b.id)}">
-    <div class="who ${b.crown || holidayHat() ? 'hat' : ''}">${mascot(b.face, b.foil, b.mood, b.crown || holidayHat())}<div><h2>${solo ? esc(b.name) : `<a href="#/p/${S.pid}/b/${esc(b.id)}">${esc(b.name)}</a>`}</h2><p>${b.title}</p>${solo ? '' : medals(b)}</div>
+    <div class="who ${b.crown || holidayHat() ? 'hat' : ''}">${mascot(b.face, b.foil, b.mood, b.crown || holidayHat(), b.photo)}<div><h2>${solo ? esc(b.name) : `<a href="#/p/${S.pid}/b/${esc(b.id)}">${esc(b.name)}</a>`}</h2><p>${b.title}</p>${solo ? '' : medals(b)}</div>
       <p class="score">${fmt(b.score)}<small>${b.score && Math.abs(b.score) <= 1 ? 'star' : 'stars'}</small></p></div>
     <ol class="grid" aria-hidden="true" style="--cols:${b.goal > 20 ? 10 : b.goal <= 7 ? b.goal : 5}">${slots}</ol>
     <p class="goal ${met ? 'met' : ''}">${met ? `<strong>Earned:</strong> ${reward}` : `${plural(left, 'more star')} until: <strong>${reward}</strong>`}</p>${b.score < 0 ? '\n    <p class="stamp" aria-hidden="true">GROUNDED</p>' : ''}${b.sentence ? `\n    <p class="sentence">${icon('gavel')} <strong>Sentence:</strong> ${esc(b.sentence.reason)}</p>` : ''}
@@ -326,7 +335,7 @@ function chart(b, solo) {
         <button id="x-${esc(b.id)}" data-act="give" data-kind="strike" data-b="${esc(b.id)}">${icon('gone')} Remove stars</button>
         ${met ? `<button id="r-${esc(b.id)}" data-act="reward" data-b="${esc(b.id)}">${icon('gift')} Hand over reward</button>` : ''}${b.score < 0 && !b.sentence ? `<button id="w-${esc(b.id)}" data-act="wheel" data-b="${esc(b.id)}">${icon('gavel')} Spin the wheel</button>` : ''}`
       : S.party.meta.tips ? `<button id="t-${esc(b.id)}" data-act="tip" data-b="${esc(b.id)}">Tattle</button>${b.score < 0 ? (sorry(b.id) ? '<p class="hint">Apology sent. Await judgment.</p>' : `<button id="ap-${esc(b.id)}" data-act="apologize" data-b="${esc(b.id)}">Write an apology</button>`) : ''}` : ''}
-      ${solo ? `<button id="rc-${esc(b.id)}" data-act="report" data-b="${esc(b.id)}">Report card</button><button id="tc-${esc(b.id)}" data-act="card" data-b="${esc(b.id)}">Trading card</button>${S.owner ? `<button id="e-${esc(b.id)}" data-act="edit" data-b="${esc(b.id)}">Edit</button>` : ''}`
+      ${solo ? `<button id="rc-${esc(b.id)}" data-act="report" data-b="${esc(b.id)}">Report card</button><button id="tc-${esc(b.id)}" data-act="card" data-b="${esc(b.id)}">Trading card</button>${S.owner ? `<button id="e-${esc(b.id)}" data-act="edit" data-b="${esc(b.id)}">Edit</button><button id="ph-${esc(b.id)}" data-act="photo" data-b="${esc(b.id)}">${b.photo ? 'Change photo' : 'Add photo'}</button>` : ''}`
       : `<a class="btn" href="#/p/${S.pid}/b/${esc(b.id)}">Full record</a>`}
     </div></article>`;
 }
@@ -395,6 +404,7 @@ function boardDialog(bid) {
   const b = bid ? S.party.boards[bid] : { name: '', face: 'specs', foil: 'gold', goal: 10, reward: '' };
   open(`<form data-form="board" data-b="${esc(bid || '')}"><h2>${bid ? `Edit ${esc(b.name)}` : 'Add a parent'}</h2>
     <div><label for="f-name">Name</label><input id="f-name" name="name" maxlength="24" required value="${esc(b.name)}" placeholder="Dad" autocomplete="off"></div>
+    ${bid ? `<div class="row"><button type="button" data-act="photo" data-b="${esc(bid)}">${photoOf(bid) ? 'Change photo' : 'Add a photo'}</button>${photoOf(bid) ? '<span class="hint">The photo replaces the look below.</span>' : ''}</div>` : ''}
     <fieldset><legend>Look</legend><div class="picks" id="faces">${Object.entries(FACES).map(([k, v]) => `<label><input type="radio" name="face" value="${k}" ${k === b.face ? 'checked' : ''}>${mascot(k, b.foil)}${v}</label>`).join('')}</div></fieldset>
     <fieldset><legend>Foil</legend><div class="picks">${Object.keys(FOILS).map(k => `<label><input type="radio" name="foil" value="${k}" ${k === b.foil ? 'checked' : ''}>${mascot(' ', k)}${k[0].toUpperCase() + k.slice(1)}</label>`).join('')}</div></fieldset>
     <div><label for="f-goal">Stars to earn a reward</label><input id="f-goal" name="goal" type="number" inputmode="numeric" min="5" max="50" step="1" required value="${b.goal}"><p class="hint">Any number from 5 to 50.</p></div>
@@ -430,11 +440,20 @@ async function sheet(W, H, style = '') {
   await Promise.all([document.fonts.load('40px "Titan One"'), document.fonts.load('30px Andika'), document.fonts.load('700 30px Andika')]);
   const c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d');
   const text = (s, x, y, font, color = '#16294A', align = 'left', max) => { g.font = font; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y, max); };
-  const picture = async (look, x, y, size) => {
-    const img = new Image();
-    img.src = 'data:image/svg+xml,' + encodeURIComponent(mascotFile(...look));
+  const photo = async (src, x, y, size) => {
+    const img = new Image(); img.src = src;
     await img.decode();
     g.drawImage(img, x, y, size, size);
+  };
+  const picture = async ([face, foil, mood, crown, face2], x, y, size) => {
+    const draw = (look, ...at) => photo('data:image/svg+xml,' + encodeURIComponent(mascotFile(...look)), ...at);
+    await draw([face, foil, mood, crown], x, y, size);
+    if (!face2) return;
+    // Same layout as the star on the page. Drawn in layers, because Safari skips photos nested inside an SVG.
+    const k = size / 120, cx = x + 60 * k, cy = y + 74 * k, r = 31 * k;
+    g.save(); g.beginPath(); g.arc(cx, cy, r, 0, 7); g.clip(); await photo(face2, cx - r, cy - r, r * 2); g.restore();
+    g.beginPath(); g.arc(cx, cy, r, 0, 7); g.strokeStyle = '#16294A'; g.lineWidth = 2.6 * k; g.stroke();
+    await draw(['plain', foil, mood], x + 72.4 * k, y + 77.4 * k, 43.2 * k);
   };
   // Writes up to `max` lines and returns the y for whatever comes next.
   const wrap = (s, x, y, width, font, { color, align, max = 2, lead = 42 } = {}) => {
@@ -448,18 +467,18 @@ async function sheet(W, H, style = '') {
     for (const l of lines) { text(l.trim(), x, y, font, color, align, width); y += lead; }
     return y;
   };
-  if (style === 'blank') return { c, g, text, picture, wrap, W, H };
+  if (style === 'blank') return { c, g, text, picture, photo, wrap, W, H };
   if (style === 'poster') { // aged paper
     g.fillStyle = '#6B4526'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#EAD3A0'; g.fillRect(36, 36, W - 72, H - 72);
     g.strokeStyle = '#3B2415'; g.lineWidth = 5; g.strokeRect(66, 66, W - 132, H - 132);
-    return { c, g, text, picture, wrap, W, H };
+    return { c, g, text, picture, photo, wrap, W, H };
   }
   g.fillStyle = themeNow().wall; g.fillRect(0, 0, W, H);
   g.fillStyle = themeNow().trim;
   for (let x = 27; x < W + 27; x += 54) for (const y of [0, H]) { g.beginPath(); g.arc(x, y, 27, 0, 7); g.fill(); }
   g.fillStyle = '#fff'; g.fillRect(60, 60, W - 120, H - 120);
-  return { c, g, text, picture, wrap, W, H };
+  return { c, g, text, picture, photo, wrap, W, H };
 }
 
 async function certificate(back) {
@@ -469,7 +488,7 @@ async function certificate(back) {
   text('PARENT OF THE MONTH', W / 2, 205, `80px ${D}`, undefined, 'center', 1100);
   text(`${m.name} ${m.year}${back ? '' : ', so far'}`, W / 2, 262, `38px ${A}`, '#4A5D7E', 'center');
   const shown = winners.slice(0, 3), size = shown.length > 1 ? 270 : 330;
-  for (const [i, w] of shown.entries()) await picture([w.board.face, w.board.foil, 'joy', true], W / 2 - size / 2 + (i - (shown.length - 1) / 2) * (size + 40), 285, size);
+  for (const [i, w] of shown.entries()) await picture([w.board.face, w.board.foil, 'joy', true, w.board.photo], W / 2 - size / 2 + (i - (shown.length - 1) / 2) * (size + 40), 285, size);
   text(winners.map(w => w.board.name).join(' & '), W / 2, 715, `92px ${D}`, undefined, 'center', 1080);
   const w = winners[0], best = w.log.filter(e => e.reason && e.value > 0).sort((a, b) => b.value - a.value || b.at - a.at)[0];
   text(winners.length > 1 ? `Tied, up ${plural(w.net, 'star')} each` : `${plural(w.earned, 'star')} earned, ${fmt(w.lost)} lost`, W / 2, 780, `40px ${A}`, undefined, 'center');
@@ -480,13 +499,16 @@ async function certificate(back) {
 
 async function wantedPoster(eid) {
   const e = S.party.events[eid], b = boardStats(e.board);
-  const { c, g, text, picture, wrap, W, H } = await sheet(1080, 1350, 'poster');
+  const { c, g, text, picture, photo, wrap, W, H } = await sheet(1080, 1350, 'poster');
   const ink = '#3B2415', mid = W / 2;
   text('WANTED', mid, 235, `190px ${D}`, ink, 'center', 840);
   g.fillStyle = ink; g.fillRect(130, 268, W - 260, 8);
   g.fillStyle = '#FBF1D8'; g.fillRect(mid - 210, 305, 420, 420);
   g.strokeStyle = ink; g.lineWidth = 8; g.strokeRect(mid - 210, 305, 420, 420);
-  await picture([b.face, b.foil, 'meh'], mid - 185, 325, 370);
+  if (b.photo) {
+    await photo(b.photo, mid - 206, 309, 412);
+    g.globalCompositeOperation = 'color'; g.fillStyle = '#8A6238'; g.fillRect(mid - 206, 309, 412, 412); g.globalCompositeOperation = 'source-over'; // sepia
+  } else await picture([b.face, b.foil, 'meh'], mid - 185, 325, 370);
   text(b.name.toUpperCase(), mid, 835, `96px ${D}`, ink, 'center', 840);
   text('CRIME:', mid, 890, `34px ${A}`, ink, 'center');
   const y = wrap(e.reason || 'Something we agreed not to discuss', mid, 955, 820, `700 50px ${A}`, { color: '#A3271B', align: 'center', lead: 58 });
@@ -496,9 +518,9 @@ async function wantedPoster(eid) {
 }
 
 const SERIF = 'Georgia, "Times New Roman", serif';
-async function gazettePage(words, photo) {
-  const { c, g, text, picture, wrap, W, H } = await sheet(1080, 1350, 'blank');
-  const ink = '#1C1A17', now = new Date(), b = S.party.boards[photo] && boardStats(photo);
+async function gazettePage(words, who) {
+  const { c, g, text, picture, photo, wrap, W, H } = await sheet(1080, 1350, 'blank');
+  const ink = '#1C1A17', now = new Date(), b = S.party.boards[who] && boardStats(who);
   g.fillStyle = '#F3EEE2'; g.fillRect(0, 0, W, H);
   g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(36, 36, W - 72, H - 72);
   const rule = (y, h = 3) => { g.fillStyle = ink; g.fillRect(70, y, W - 140, h); };
@@ -510,7 +532,8 @@ async function gazettePage(words, photo) {
   const long = words.headline.length > 50;
   const y = wrap(words.headline.toUpperCase(), W / 2, long ? 272 : 288, 930, `700 ${long ? 44 : 62}px ${SERIF}`, { color: ink, align: 'center', max: long ? 4 : 3, lead: long ? 50 : 68 }) - (long ? 18 : 30);
   g.fillStyle = '#D9D2C1'; g.fillRect(70, y, 380, 380); g.lineWidth = 3; g.strokeRect(70, y, 380, 380);
-  if (b) { await picture([b.face, b.foil, b.mood], 90, y + 20, 340);
+  if (b) {
+    if (b.photo) await photo(b.photo, 72, y + 2, 376); else await picture([b.face, b.foil, b.mood], 90, y + 20, 340);
     // Black and white by blending, because Safari has no canvas filters.
     g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(72, y + 2, 376, 376); g.globalCompositeOperation = 'source-over'; }
   wrap(words.caption, 70, y + 412, 380, `italic 23px ${SERIF}`, { color: ink, lead: 29 });
@@ -541,7 +564,7 @@ async function tradingCard(bid, words) {
   text(b.name, 88, 138, `66px ${D}`, ink, 'left', 500);
   text(plural(b.score, 'star'), W - 88, 134, `44px ${D}`, b.score < 0 ? '#C92A1C' : ink, 'right', 210);
   box(88, 165, W - 176, 430, 14, hi);
-  await picture([b.face, b.foil, b.mood, holidayHat()], W / 2 - 200, 178, 400);
+  await picture([b.face, b.foil, b.mood, holidayHat(), b.photo], W / 2 - 200, 178, 400);
   const got = badges(b.events).filter(x => x.earned).map(x => x.emoji);
   text(got.join(' '), W - 110, 575, `40px ${A}`, ink, 'right', 640);
   text(words.nick, W / 2, 655, `38px ${D}`, ink, 'center', 720);
@@ -567,7 +590,7 @@ async function yearCard() {
   let top = 300;
   if (y.winners.length) {
     const w = y.winners[0];
-    await picture([w.board.face, w.board.foil, 'joy', true], 105, 235, 230);
+    await picture([w.board.face, w.board.foil, 'joy', true, w.board.photo], 105, 235, 230);
     text(y.winners.length > 1 ? 'Parents of the Year' : 'Parent of the Year', 370, 325, `36px ${A}`, '#4A5D7E');
     text(y.winners.map(w => w.board.name).join(' & '), 370, 402, `68px ${D}`, undefined, 'left', 590);
     top = 540;
@@ -647,7 +670,7 @@ async function reportCard({ b, good, bad }, { grade, title, comments, signed }) 
   const { c, g, text, picture, wrap, W } = await sheet(1080, 1350);
   text('REPORT CARD', W / 2, 160, `76px ${D}`, '#16294A', 'center');
   text(`${S.party.meta.name}, last 30 days`, W / 2, 212, `32px ${A}`, '#4A5D7E', 'center', 860);
-  await picture([b.face, b.foil, b.mood, holidayHat()], 100, 250, 270);
+  await picture([b.face, b.foil, b.mood, holidayHat(), b.photo], 100, 250, 270);
   text(b.name, 400, 370, `76px ${D}`, '#16294A', 'left', 560);
   text(title, 400, 430, `36px ${A}`, '#4A5D7E', 'left', 560);
   g.strokeStyle = '#CFE0F2'; g.lineWidth = 3;
@@ -819,6 +842,14 @@ const forms = {
     await store.set(P(`boards/${bid}`), { name, face: d.face, foil: d.foil, goal: +d.goal, ...(reward && { reward }), created: S.party.boards?.[bid]?.created || store.now() });
     dlg.close();
   },
+  async photo(d, form) {
+    const canvas = $('#crop'), bid = form.dataset.b;
+    if (!canvas.dataset.ready) throw new Say('Choose a photo first.');
+    let data, quality = .85;
+    do { data = canvas.toDataURL('image/jpeg', quality); quality -= .15; } while (data.length > 80000 && quality > .2);
+    await newRules(store.set(`photos/${S.pid}/${bid}`, data));
+    dlg.close(); toast('Photo saved');
+  },
   async settings(d) {
     const name = d.name.trim(); if (!name) throw new Say('The party needs a name.');
     await store.update(P('meta'), { name, tips: !!d.tips });
@@ -863,6 +894,53 @@ const acts = {
   close: () => dlg.close(),
   add: () => boardDialog(),
   edit: d => boardDialog(d.b),
+  photo(d) {
+    const name = esc(S.party.boards[d.b].name), had = photoOf(d.b), size = 320;
+    open(`<form data-form="photo" data-b="${esc(d.b)}"><h2>${name}’s photo</h2>
+      <div><label for="f-photo">Choose a photo</label><input id="f-photo" type="file" accept="image/*"></div>
+      <div id="cropper" class="stack" hidden><div class="crop"><canvas id="crop" width="${size}" height="${size}" role="img" aria-label="Preview of the photo"></canvas></div>
+        <p class="hint">Drag the photo to line up the face inside the circle.</p>
+        ${[['zoom', 'Zoom', 0], ['x', 'Left and right', 500], ['y', 'Up and down', 500]].map(([k, label, v]) => `<div><label for="c-${k}">${label}</label><input id="c-${k}" type="range" min="0" max="1000" value="${v}"></div>`).join('')}</div>
+      <p class="hint">Anyone with the party link can see this photo. It’s shrunk before it’s saved, and hidden details like where it was taken are left out.</p>
+      ${buttons('Save photo')}${had ? `<button type="button" class="link danger" data-act="photo-drop" data-b="${esc(d.b)}">Remove photo</button>` : ''}</form>`);
+    const canvas = $('#crop'), g = canvas.getContext('2d'), at = k => $(`#c-${k}`), err = $('.err', dlg);
+    let img, scale;
+    const draw = () => {
+      if (!img) return;
+      scale = size / Math.min(img.width, img.height) * (1 + at('zoom').value / 1000 * 3);
+      const w = img.width * scale, h = img.height * scale;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+      g.drawImage(img, (size - w) * at('x').value / 1000, (size - h) * at('y').value / 1000, w, h);
+    };
+    $('#cropper').addEventListener('input', draw);
+    $('#f-photo').onchange = async e => {
+      const file = e.target.files[0]; if (!file) return;
+      const url = URL.createObjectURL(file), full = new Image();
+      err.textContent = '';
+      try {
+        full.src = url; await full.decode();
+        const k = Math.min(1, 1400 / Math.max(full.naturalWidth, full.naturalHeight)); // big camera photos make dragging slow
+        const small = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(full.naturalWidth * k)), height: Math.max(1, Math.round(full.naturalHeight * k)) });
+        small.getContext('2d').drawImage(full, 0, 0, small.width, small.height);
+        img = small; canvas.dataset.ready = '1'; $('#cropper').hidden = false;
+        at('zoom').value = 0; at('x').value = at('y').value = 500; draw();
+      } catch { err.textContent = 'That file didn’t open as a photo. Try a JPEG or PNG.'; }
+      URL.revokeObjectURL(url);
+    };
+    let from;
+    canvas.onpointerdown = e => { from = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); };
+    canvas.onpointerup = canvas.onpointercancel = () => { from = null; };
+    canvas.onpointermove = e => {
+      if (!from) return;
+      const k = size / canvas.clientWidth;
+      for (const [axis, moved, length] of [['x', e.clientX - from[0], img.width], ['y', e.clientY - from[1], img.height]]) {
+        const spare = length * scale - size;
+        if (spare > 1) at(axis).value = +at(axis).value - moved * k / spare * 1000;
+      }
+      from = [e.clientX, e.clientY]; draw();
+    };
+  },
+  async 'photo-drop'(d) { dlg.close(); await newRules(store.set(`photos/${S.pid}/${d.b}`, null)); toast('Photo removed'); },
   settings: settingsDialog,
   theme() {
     const party = S.pid && S.party, on = me.theme || (party ? '' : 'classroom');
@@ -928,6 +1006,7 @@ const acts = {
     const patch = { [`boards/${d.b}`]: null, [`cards/${d.b}`]: null };
     rows(S.party.events).filter(e => e.board === d.b).forEach(e => patch[`events/${e.id}`] = null);
     dlg.close();
+    await store.set(`photos/${S.pid}/${d.b}`, null).catch(() => {}); // before the board goes
     await store.update(`parties/${S.pid}`, patch);
   },
   'end-party': () => confirmDialog('End this party?', 'Every board and record is deleted for everyone. This can’t be undone.', 'End party', 'end-party-yes'),
@@ -935,6 +1014,7 @@ const acts = {
     const { pid } = S;
     await store.set(`inbox/${pid}`, null);
     await store.set(`reactions/${pid}`, null).catch(() => {}); // refused if the newest rules aren't published
+    await store.set(`photos/${pid}`, null).catch(() => {});
     await store.set(`predictions/${pid}`, null).catch(() => {});
     await store.set(`members/${pid}`, null);
     await store.set(`parties/${pid}`, null);
@@ -1059,7 +1139,7 @@ const acts = {
         return `<tr><td class="${left ? 'win' : ''}">${fmt(x)}</td><th scope="row">${label}</th><td class="${right ? 'win' : ''}">${fmt(y)}</td></tr>`;
       }).join('');
       $('#tape').innerHTML = a.id === b.id ? '<p>Pick two different parents. They can’t fight themselves.</p>'
-        : `<div class="corner">${mascot(a.face, a.foil, wa >= wb ? 'joy' : 'sad')}${mascot(b.face, b.foil, wb >= wa ? 'joy' : 'sad')}</div><table><thead class="sr"><tr><th>${esc(a.name)}</th><th>Category</th><th>${esc(b.name)}</th></tr></thead><tbody>${body}</tbody></table>
+        : `<div class="corner">${mascot(a.face, a.foil, wa >= wb ? 'joy' : 'sad', false, a.photo)}${mascot(b.face, b.foil, wb >= wa ? 'joy' : 'sad', false, b.photo)}</div><table><thead class="sr"><tr><th>${esc(a.name)}</th><th>Category</th><th>${esc(b.name)}</th></tr></thead><tbody>${body}</tbody></table>
           <p class="verdict" role="status">${wa === wb ? `A draw, ${wa} to ${wb}` : `${esc((wa > wb ? a : b).name)} wins, ${Math.max(wa, wb)} to ${Math.min(wa, wb)}`}</p>`;
     };
     $('#v-a').onchange = $('#v-b').onchange = show; show();

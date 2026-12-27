@@ -81,8 +81,12 @@ const HATS = {
   bunny: `<path d="M44 13Q30-8 37-16q9 0 11 28zM56 13Q70-8 63-16q-9 0-11 28z" fill="#fff" ${edge}/><path d="M44 6Q37-6 39-11M56 6Q63-6 61-11" stroke="#FF9EC4" stroke-width="3" fill="none" stroke-linecap="round"/>`,
   witch: `<path d="M38 10L49-17l12 27z" fill="#4B3A78" ${edge}/><path d="M39 7l1.500-4h19l2 4z" fill="#F58A1F"/><ellipse cx="50" cy="11" rx="24" ry="4.500" fill="#4B3A78" ${edge}/>`,
 };
-export const mascot = (face, foil, mood = face === 'specs' ? 'meh' : 'happy', crown = false) =>
-  `<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">${star(foil)}${(PARTS[face] || PARTS.plain)(mood)}${crown === true ? CROWN : HATS[crown] || ''}</svg>`;
+let clips = 0;
+// With a photo, the picture sits in the star and a small star in the corner keeps the mood.
+const portrait = (foil, mood, photo) => { const id = `ph${++clips}`; return `${star(foil)}<clipPath id="${id}"><circle cx="50" cy="53" r="31"/></clipPath>
+  <image href="${photo}" x="19" y="22" width="62" height="62" clip-path="url(#${id})"/><circle cx="50" cy="53" r="31" fill="none" stroke="${INK}" stroke-width="2.6"/><g transform="translate(66 64) scale(.36)">${star(foil)}${PARTS.plain(mood)}</g>`; };
+export const mascot = (face, foil, mood = face === 'specs' ? 'meh' : 'happy', crown = false, photo = '') =>
+  `<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">${photo ? portrait(foil, mood, photo) : star(foil) + (PARTS[face] || PARTS.plain)(mood)}${crown === true ? CROWN : HATS[crown] || ''}</svg>`;
 
 export const mascotFile = (...look) =>
   mascot(...look).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" ').replace('0 0 100 100', '-10 -21 120 120');

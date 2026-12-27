@@ -113,6 +113,17 @@
       }
     },
 
+    "photos": {
+      "$pid": {
+        ".read": "auth != null",
+        ".write": "auth != null && !newData.exists() && root.child('secrets/' + $pid).exists() && root.child('admins/' + $pid + '/' + auth.uid).val() === root.child('secrets/' + $pid).val()",
+        "$bid": {
+          ".write": "auth != null && root.child('secrets/' + $pid).exists() && root.child('admins/' + $pid + '/' + auth.uid).val() === root.child('secrets/' + $pid).val()",
+          ".validate": "newData.isString() && newData.val().length <= 80000 && newData.val().beginsWith('data:image/jpeg;base64,') && root.child('parties/' + $pid + '/boards/' + $bid).exists()"
+        }
+      }
+    },
+
     "predictions": {
       "$pid": {
         ".read": "auth != null",

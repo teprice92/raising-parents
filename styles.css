@@ -65,12 +65,20 @@ label, legend { display: block; font-weight: 700; margin: 0 0 4px; padding: 0; }
 /* Theme scene and pictures */
 #scene { display: block; width: min(1080px, 100%); height: auto; aspect-ratio: 7 / 3; margin: 0 auto; object-fit: cover; }
 #scene[hidden] { display: none; }
+body:has(.hero) #scene { width: min(560px, 100%); aspect-ratio: 7 / 3; }
+@media (max-width: 600px) { body:has(.hero) #scene { aspect-ratio: 3 / 1; } }
 @media (min-width: 1100px) { #scene { margin-top: 20px; aspect-ratio: 3 / 1; border-radius: 6px; } }
 .pic { width: 46px; height: 46px; flex: none; object-fit: contain; }
 h2:has(> .pic) { display: flex; align-items: center; gap: 10px; }
 .looks { grid-template-columns: 1fr 1fr !important; }
 .looks label { padding: 5px 5px 8px; font-weight: 700; }
 .looks img { border: 0; border-radius: 6px; margin-bottom: 5px; height: auto; }
+
+/* Photo cropper */
+.crop { position: relative; width: min(260px, 100%); margin: 0 auto; }
+.crop canvas { display: block; width: 100%; border-radius: 8px; cursor: grab; touch-action: none; }
+.crop::after { content: ''; position: absolute; inset: 0; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px var(--ink); pointer-events: none; }
+input[type=range] { padding: 0; min-height: 44px; border: 0; accent-color: var(--ink); }
 
 /* Header */
 .top { color: #fff; margin-bottom: 24px; }
@@ -84,9 +92,10 @@ h2:has(> .pic) { display: flex; align-items: center; gap: 10px; }
 .party-people .link { color: #fff; }
 
 /* Home */
-.hero { display: grid; gap: 28px; align-items: center; color: #fff; margin: 12px 0 32px; }
-.hero h1 { font-size: clamp(2.7rem, 11vw, 5.2rem); text-shadow: 0 4px 0 var(--wall-deep); }
-.hero p { font-size: 1.2rem; max-width: 34ch; margin-top: 12px; }
+.hero { display: grid; gap: 28px; align-items: center; color: #fff; margin: 0 0 20px; text-align: center; }
+.hero svg { width: min(200px, 50vw); }
+.hero h1 { font-size: clamp(2.2rem, 8vw, 3.4rem); text-shadow: 0 4px 0 var(--wall-deep); }
+.hero p { font-size: 1.1rem; margin-top: 6px; }
 .home { display: grid; gap: 20px; }
 .home h2 { font-size: 1.5rem; margin-bottom: 12px; }
 .mine li { border-top: 1px solid var(--rule); }
