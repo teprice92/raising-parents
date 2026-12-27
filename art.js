@@ -42,11 +42,13 @@ const PARTS = {
   shades: `<path d="M30 43h40v4q-1 10-10 10-8 0-9-9h-2q-1 9-9 9-9 0-10-10z" fill="${INK}"/><path d="M35 46l5 6M56 46l5 6" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/><path d="M43 64q8 4 15-2" ${line}/>`,
   beard: `${eyes}<path d="M31 53q4 6 11 3 8-3 16 0 7 3 11-3 1 13-6 18-6 5-13 5t-13-5q-7-5-6-18z" fill="#8A5A34" stroke="${INK}" stroke-width="2.400" stroke-linejoin="round"/><path d="M44 63q6 4 12 0" stroke="#fff" stroke-width="2.800" stroke-linecap="round" fill="none"/>`,
   sunhat: `<path d="M36 49q5-5 9 0M55 49q5-5 9 0M36 48l-3-2M64 48l3-2" ${line}/><path d="M43 60q7 8 14 0z" fill="#D93A2B" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M33 32c1-13 7-20 17-20s16 7 17 20z" fill="#F6E3B0" stroke="${INK}" stroke-width="2.6"/><path d="M33 32l1.500-7h31L67 32z" fill="#E2559A" stroke="${INK}" stroke-width="2.2"/><ellipse cx="50" cy="34" rx="33" ry="6" fill="#F6E3B0" stroke="${INK}" stroke-width="2.6"/>`,
+  wine: `<path d="M36 48q4-4 9 0M54 48q4-4 9 0" ${line}/><path d="M41 58q8 8 17-1" ${line}/><ellipse cx="34" cy="56" rx="4" ry="2.5" fill="#FF7A8A" opacity=".8"/><ellipse cx="63" cy="56" rx="4" ry="2.5" fill="#FF7A8A" opacity=".8"/>
+    <g transform="rotate(10 82 62)" stroke="${INK}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M72 40h20q2 20-10 21-12-1-10-21z" fill="#fff"/><path d="M73 48h18q-1 11-9 11.500-8-.5-9-11.500z" fill="#8E1F3F" stroke="none"/><path d="M72 40h20q2 20-10 21-12-1-10-21zM82 61v18M74 80h16" fill="none"/></g>`,
   plain: `${eyes}${smile}`,
 };
 export const FACES = {
   specs: 'Over the glasses', mustache: 'Mustache', curlers: 'Curlers', cap: 'Bowler hat',
-  shades: 'Shades', beard: 'Beard', sunhat: 'Sun hat', plain: 'Classic',
+  shades: 'Shades', beard: 'Beard', sunhat: 'Sun hat', wine: 'Wine glass', plain: 'Classic',
 };
 
 export const mascot = (face, foil) =>
