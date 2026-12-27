@@ -486,14 +486,19 @@ async function sheet(W, H, style = '') {
     g.beginPath(); g.arc(cx, cy, r, 0, 7); g.strokeStyle = '#16294A'; g.lineWidth = 2.6 * k; g.stroke();
     await draw(['plain', foil, mood], x + 72.4 * k, y + 77.4 * k, 43.2 * k);
   };
-  // Writes up to `max` lines and returns the y for whatever comes next.
+  // Writes up to `max` lines and returns the y for whatever comes next. Text that needs more lines gets smaller, and is only cut off as a last resort.
   const wrap = (s, x, y, width, font, { color, align, max = 2, lead = 42 } = {}) => {
-    g.font = font;
-    const lines = [''];
-    for (const w of s.trim().split(/\s+/)) {
-      if (lines.at(-1) && g.measureText(lines.at(-1) + w).width > width) lines.push('');
-      lines[lines.length - 1] += w + ' ';
-    }
+    const full = +font.match(/([\d.]+)px/)[1];
+    let lines, size = full;
+    do {
+      g.font = font = font.replace(/[\d.]+px/, `${size}px`);
+      lines = [''];
+      for (const w of s.trim().split(/\s+/)) {
+        if (lines.at(-1) && g.measureText(lines.at(-1) + w).width > width) lines.push('');
+        lines[lines.length - 1] += w + ' ';
+      }
+      size -= 1;
+    } while (lines.length > max && size >= full * .5);
     if (lines.length > max) { lines.length = max; lines[max - 1] = lines[max - 1].trim() + '…'; }
     for (const l of lines) { text(l.trim(), x, y, font, color, align, width); y += lead; }
     return y;
@@ -542,9 +547,9 @@ async function wantedPoster(eid) {
   } else await picture([b.face, b.foil, 'meh'], mid - 185, 325, 370);
   text(b.name.toUpperCase(), mid, 835, `96px ${D}`, ink, 'center', 840);
   text('CRIME:', mid, 890, `34px ${A}`, ink, 'center');
-  const y = wrap(e.reason || 'Something we agreed not to discuss', mid, 955, 820, `700 50px ${A}`, { color: '#A3271B', align: 'center', lead: 58 });
-  wrap(`Last seen near ${hideout(eid)}. May offer unsolicited advice. Approach with snacks.`, mid, Math.max(y, 1010) + 12, 780, `32px ${A}`, { color: ink, align: 'center' });
-  text('REWARD: ½ STAR', mid, 1248, `66px ${D}`, ink, 'center');
+  const y = wrap(e.reason || 'Something we agreed not to discuss', mid, 950, 840, `700 50px ${A}`, { color: '#A3271B', align: 'center', max: 3, lead: 54 });
+  wrap(`Last seen near ${hideout(eid)}. May offer unsolicited advice. Approach with snacks.`, mid, Math.max(y, 1010) + 4, 800, `32px ${A}`, { color: ink, align: 'center' });
+  text(`REWARD: ${plural(Math.abs(e.value), 'star').toUpperCase()}`, mid, 1248, `66px ${D}`, ink, 'center', 840);
   return c;
 }
 
