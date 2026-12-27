@@ -194,7 +194,7 @@ function render() {
     <div class="row">${S.owner ? '<span class="badge">Owner</span>' : ''}
       <button id="b-share" data-act="share">Invite people</button>
       ${S.owner ? '<button id="b-add" data-act="add">Add a parent</button><button id="b-set" data-act="settings">Settings</button>' : ''}</div>
-    ${people.length ? `<p class="party-people">At the party: ${people.map(p => esc(p.name)).join(', ')}</p>` : ''}`}
+    ${people.length ? `<p class="party-people">At the party: ${people.map(p => esc(p.name)).join(', ')}${S.owner ? ' <button class="link" id="b-people" data-act="people">Manage</button>' : ''}</p>` : ''}`}
   </header>
   ${joined ? '' : `<form class="paper row" data-form="hello" style="margin-bottom:22px;align-items:end">
     <div class="grow"><label for="hi">Join the party as</label><input id="hi" name="name" maxlength="24" required value="${esc(me.name)}" autocomplete="given-name"></div><button class="gold">Join</button></form>`}`;
@@ -718,6 +718,18 @@ const acts = {
   add: () => boardDialog(),
   edit: d => boardDialog(d.b),
   settings: settingsDialog,
+  people() {
+    const list = rows(S.members).sort((a, b) => a.at - b.at);
+    open(`<div class="stack"><h2>People at the party</h2><ul>${list.map(p => `<li class="item"><div><strong>${esc(p.name)}</strong><small>Joined ${ago(p.at)}</small></div>${p.id === store.uid ? '<span class="hint">You, on this device</span>' : `<button data-act="person-drop" data-u="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button>`}</li>`).join('')}</ul>
+      <p class="hint">Someone may be listed twice if they use two devices.</p><div class="row end"><button data-act="close">Close</button></div></div>`);
+  },
+  'person-drop': d => confirmDialog(`Remove ${esc(S.members[d.u]?.name || 'this person')}?`, 'They come off the party list, and their stars and entries stay on the record. They can still open the party link and join again. If they have the owner key, change it in Settings too.', 'Remove', 'person-yes', `data-u="${esc(d.u)}"`),
+  async 'person-yes'(d) {
+    const name = S.members[d.u]?.name || 'They';
+    dlg.close();
+    await newRules(store.set(`members/${S.pid}/${d.u}`, null));
+    toast(`${name} removed from the party`);
+  },
   give: d => giveDialog(d.b, d.kind),
   tip: d => giveDialog(d.b, 'strike', true),
   chip: (d, el) => { const i = $('#' + (d.to || 'f-reason')); i.value = el.textContent; i.focus(); },

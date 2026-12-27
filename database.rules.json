@@ -86,7 +86,7 @@
         ".read": "auth != null",
         ".write": "auth != null && !newData.exists() && root.child('secrets/' + $pid).exists() && root.child('admins/' + $pid + '/' + auth.uid).val() === root.child('secrets/' + $pid).val()",
         "$uid": {
-          ".write": "auth != null && auth.uid === $uid && root.child('parties/' + $pid).exists()",
+          ".write": "auth != null && ((auth.uid === $uid && root.child('parties/' + $pid).exists()) || (!newData.exists() && root.child('secrets/' + $pid).exists() && root.child('admins/' + $pid + '/' + auth.uid).val() === root.child('secrets/' + $pid).val()))",
           ".validate": "newData.hasChildren(['name', 'at'])",
           "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
           "at": { ".validate": "newData.isNumber()" },
