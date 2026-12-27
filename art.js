@@ -28,34 +28,53 @@ function star(foil) {
 }
 
 const line = `fill="none" stroke="${INK}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"`;
-const eyes = `<circle cx="41" cy="48" r="3.4" fill="${INK}"/><circle cx="59" cy="48" r="3.4" fill="${INK}"/>`;
-const smile = `<path d="M42 60q8 7 16 0" ${line}/>`;
+const dots = y => `<circle cx="41" cy="${y}" r="3.4" fill="${INK}"/><circle cx="59" cy="${y}" r="3.4" fill="${INK}"/>`;
+const arcs = y => `<path d="M36 ${y + 2}q5-6 10 0M54 ${y + 2}q5-6 10 0" ${line}/>`;
+const worried = y => `<path d="M34.500 ${y - 6}l8-4M65.500 ${y - 6}l-8-4" ${line}/>`;
+const drop = (x, y) => `<path d="M${x} ${y}c5 6 4 11 0 11s-5-5 0-11z" fill="#6EC1FF" stroke="${INK}" stroke-width="1.500"/>`;
+
+// Moods, saddest first: awful, sad, meh, happy, joy.
+const low = m => m === 'awful' || m === 'sad';
+const eyes = (m, y = 48) => m === 'joy' ? arcs(y) : dots(y) + (low(m) ? worried(y) : '');
+const tears = (m, y = 52) => m === 'awful' ? drop(35, y) + drop(65, y) : '';
+const mouth = (m, y = 60, color = INK, fill = '#8E1F3F') => {
+  const pen = `stroke="${color}" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"`;
+  return {
+    awful: `<path d="M42 ${y + 7}q8-13 16 0q-8-3-16 0z" fill="${fill}" ${pen}/>`,
+    sad: `<path d="M42 ${y + 5}q8-7 16 0" fill="none" ${pen}/>`,
+    meh: `<path d="M43 ${y + 2}h14" fill="none" ${pen}/>`,
+    happy: `<path d="M42 ${y}q8 7 16 0" fill="none" ${pen}/>`,
+    joy: `<path d="M40 ${y - 1}h20q-2 10-10 10t-10-10z" fill="${fill}" ${pen}/>`,
+  }[m];
+};
 
 const PARTS = {
-  specs: `<path d="M36 38.500q5-3 9 0M55 37q5-4 9-1" ${line}/>
-    <circle cx="41" cy="45.500" r="3.200" fill="${INK}"/><circle cx="59" cy="45.500" r="3.200" fill="${INK}"/>
+  specs: m => `${m === 'joy' ? arcs(44) : dots(45.5)}${low(m) ? worried(45) : `<path d="M36 38.500q5-3 9 0M55 37q5-4 9-1" ${line}/>`}
     <g fill="#fff" fill-opacity=".85" stroke="${INK}" stroke-width="2.800"><rect x="31.500" y="50" width="16" height="10.500" rx="5"/><rect x="52.500" y="50" width="16" height="10.500" rx="5"/></g>
-    <path d="M47.500 54q2.500-2 5 0M31.500 53l-6-3M68.500 53l6-3" ${line}/><path d="M45 67.500h9q2 0 3-2" ${line}/>`,
-  mustache: `${eyes}<path d="M50 56c-4-4-10-2-12 2-1 2-3 3-5 2 2 6 13 7 17 1 4 6 15 5 17-1-2 1-4 0-5-2-2-4-8-6-12-2z" fill="${INK}"/><path d="M46 68q4 3 8 0" ${line}/>`,
-  curlers: `${eyes}${smile}<g fill="#FF9EC4" stroke="${INK}" stroke-width="2.400"><rect x="28" y="24" width="15" height="10" rx="4" transform="rotate(-24 35 29)"/><rect x="42.500" y="15" width="15" height="10" rx="4"/><rect x="57" y="24" width="15" height="10" rx="4" transform="rotate(24 65 29)"/></g>`,
-  cap: `${eyes}${smile}<path d="M31 35c0-13 8-20 19-20s19 7 19 20z" fill="#2561B0" stroke="${INK}" stroke-width="2.600" stroke-linejoin="round"/><path d="M29 35h50q3 0 1 3-3 3-10 3H31q-4 0-2-6z" fill="#16429A" stroke="${INK}" stroke-width="2.600" stroke-linejoin="round"/>`,
-  shades: `<path d="M30 43h40v4q-1 10-10 10-8 0-9-9h-2q-1 9-9 9-9 0-10-10z" fill="${INK}"/><path d="M35 46l5 6M56 46l5 6" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/><path d="M43 64q8 4 15-2" ${line}/>`,
-  beard: `${eyes}<path d="M31 53q4 6 11 3 8-3 16 0 7 3 11-3 1 13-6 18-6 5-13 5t-13-5q-7-5-6-18z" fill="#8A5A34" stroke="${INK}" stroke-width="2.400" stroke-linejoin="round"/><path d="M44 63q6 4 12 0" stroke="#fff" stroke-width="2.800" stroke-linecap="round" fill="none"/>`,
-  sunhat: `<path d="M36 49q5-5 9 0M55 49q5-5 9 0M36 48l-3-2M64 48l3-2" ${line}/><path d="M43 60q7 8 14 0z" fill="#D93A2B" stroke="${INK}" stroke-width="2.4" stroke-linejoin="round"/><path d="M33 32c1-13 7-20 17-20s16 7 17 20z" fill="#F6E3B0" stroke="${INK}" stroke-width="2.6"/><path d="M33 32l1.500-7h31L67 32z" fill="#E2559A" stroke="${INK}" stroke-width="2.2"/><ellipse cx="50" cy="34" rx="33" ry="6" fill="#F6E3B0" stroke="${INK}" stroke-width="2.6"/>`,
-  wine: `<path d="M36 48q4-4 9 0M54 48q4-4 9 0" ${line}/><path d="M41 58q8 8 17-1" ${line}/><ellipse cx="34" cy="56" rx="4" ry="2.5" fill="#FF7A8A" opacity=".8"/><ellipse cx="63" cy="56" rx="4" ry="2.5" fill="#FF7A8A" opacity=".8"/>
-    <g transform="rotate(10 82 62)" stroke="${INK}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M72 40h20q2 20-10 21-12-1-10-21z" fill="#fff"/><path d="M73 48h18q-1 11-9 11.500-8-.5-9-11.500z" fill="#8E1F3F" stroke="none"/><path d="M72 40h20q2 20-10 21-12-1-10-21zM82 61v18M74 80h16" fill="none"/></g>`,
-  plain: `${eyes}${smile}`,
+    <path d="M47.500 54q2.500-2 5 0M31.500 53l-6-3M68.500 53l6-3" ${line}/>${m === 'meh' ? `<path d="M45 67.500h9q2 0 3-2" ${line}/>` : mouth(m, 65)}${tears(m, 60)}`,
+  mustache: m => `${eyes(m, 47)}${mouth(m, 66)}<path d="M50 56c-4-4-10-2-12 2-1 2-3 3-5 2 2 6 13 7 17 1 4 6 15 5 17-1-2 1-4 0-5-2-2-4-8-6-12-2z" fill="${INK}"/>${tears(m, 50)}`,
+  curlers: m => `${eyes(m)}${mouth(m)}${tears(m)}<g fill="#FF9EC4" stroke="${INK}" stroke-width="2.400"><rect x="28" y="24" width="15" height="10" rx="4" transform="rotate(-24 35 29)"/><rect x="42.500" y="15" width="15" height="10" rx="4"/><rect x="57" y="24" width="15" height="10" rx="4" transform="rotate(24 65 29)"/></g>`,
+  cap: m => `${eyes(m, 50)}${mouth(m, 61)}${tears(m, 54)}<path d="M31 35c0-13 8-20 19-20s19 7 19 20z" fill="#2561B0" stroke="${INK}" stroke-width="2.600" stroke-linejoin="round"/><path d="M29 35h50q3 0 1 3-3 3-10 3H31q-4 0-2-6z" fill="#16429A" stroke="${INK}" stroke-width="2.600" stroke-linejoin="round"/>`,
+  shades: m => `${low(m) ? worried(46) : ''}<path d="M30 43h40v4q-1 10-10 10-8 0-9-9h-2q-1 9-9 9-9 0-10-10z" fill="${INK}"/><path d="M35 46l5 6M56 46l5 6" stroke="#fff" stroke-width="2" stroke-linecap="round" opacity=".7"/>${mouth(m, 63)}${tears(m, 57)}`,
+  beard: m => `${eyes(m, 46)}<path d="M31 53q4 6 11 3 8-3 16 0 7 3 11-3 1 13-6 18-6 5-13 5t-13-5q-7-5-6-18z" fill="#8A5A34" stroke="${INK}" stroke-width="2.400" stroke-linejoin="round"/>${mouth(m, 63, '#fff')}${tears(m, 49)}`,
+  sunhat: m => `${eyes(m, 50)}<path d="M36 48l-3-2M64 48l3-2" ${line}/>${m === 'happy' ? `<path d="M43 60q7 8 14 0z" fill="#D93A2B" stroke="${INK}" stroke-width="2.400" stroke-linejoin="round"/>` : mouth(m, 61, INK, '#D93A2B')}${tears(m, 54)}<path d="M33 32c1-13 7-20 17-20s16 7 17 20z" fill="#F6E3B0" stroke="${INK}" stroke-width="2.600"/><path d="M33 32l1.500-7h31L67 32z" fill="#E2559A" stroke="${INK}" stroke-width="2.200"/><ellipse cx="50" cy="34" rx="33" ry="6" fill="#F6E3B0" stroke="${INK}" stroke-width="2.600"/>`,
+  // The glass empties as the mood drops.
+  wine: m => `${m === 'happy' ? arcs(47) : eyes(m, 47)}${mouth(m, 59)}<ellipse cx="34" cy="56" rx="4" ry="2.500" fill="#FF7A8A" opacity=".8"/><ellipse cx="65" cy="56" rx="4" ry="2.500" fill="#FF7A8A" opacity=".8"/>${tears(m, 51)}
+    <g transform="rotate(10 82 62)" stroke="${INK}" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M72 40h20q2 20-10 21-12-1-10-21z" fill="#fff"/>${low(m) ? (m === 'sad' ? '<path d="M75 55h14q-2 4.500-7 4.500t-7-4.500z" fill="#8E1F3F" stroke="none"/>' : '') : `<path d="M73 ${m === 'joy' ? 44 : 48}h18q-1 ${m === 'joy' ? 15 : 11}-9 ${m === 'joy' ? 15.5 : 11.5}-8-.5-9-${m === 'joy' ? 15.5 : 11.5}z" fill="#8E1F3F" stroke="none"/>`}<path d="M72 40h20q2 20-10 21-12-1-10-21zM82 61v18M74 80h16" fill="none"/></g>`,
+  plain: m => `${eyes(m)}${mouth(m)}${tears(m)}`,
 };
+export const moodFor = (score, goal) =>
+  score <= -5 ? 'awful' : score < 0 ? 'sad' : score < 3 ? 'meh' : score >= Math.min(10, goal) ? 'joy' : 'happy';
 export const FACES = {
   specs: 'Over the glasses', mustache: 'Mustache', curlers: 'Curlers', cap: 'Bowler hat',
   shades: 'Shades', beard: 'Beard', sunhat: 'Sun hat', wine: 'Wine glass', plain: 'Classic',
 };
 
-export const mascot = (face, foil) =>
-  `<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">${star(foil)}${PARTS[face] || PARTS.plain}</svg>`;
+export const mascot = (face, foil, mood = face === 'specs' ? 'meh' : 'happy') =>
+  `<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">${star(foil)}${(PARTS[face] || PARTS.plain)(mood)}</svg>`;
 
-export const mascotFile = (face, foil) =>
-  mascot(face, foil).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" ');
+export const mascotFile = (...look) =>
+  mascot(...look).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" ');
 
 // Shared shapes, defined once and stamped with <use>.
 export const SPRITES = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>

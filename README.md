@@ -7,6 +7,7 @@ Gold star charts for the people who raised you.
 - **Parties and charts.** Start a party, then add a sticker chart for each parent.
 - **Add or remove stars.** Half, one or three at a time, each with an optional reason. The record shows who did it.
 - **Grounded.** Anyone below zero stars gets the stamp until they earn their way back.
+- **Moods.** Each star's face goes from sobbing to thrilled as the total changes.
 - **Rewards.** Set a star goal and a prize, then hand it over when they earn it.
 - **Tattle box.** Guests can suggest adding or removing a star, and parents can appeal a removal. An owner decides.
 - **Report cards.** Save a graded image for the family chat. Owners can edit the grade, comments and sign-off first.

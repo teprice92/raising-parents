@@ -1,5 +1,5 @@
 import { openStore } from './store.js';
-import { mascot, mascotFile, icon, FACES, FOILS, SPRITES } from './art.js';
+import { mascot, mascotFile, moodFor, icon, FACES, FOILS, SPRITES } from './art.js';
 import { VERSION, UPDATED } from './version.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -79,7 +79,7 @@ function boardStats(bid) {
     : score < 5 ? 'Showing promise'
     : score < 10 ? 'A pleasure to have in class'
     : score < 20 ? 'Teacher’s pet' : 'Fridge material';
-  return { ...board, id: bid, events, score, title };
+  return { ...board, id: bid, events, score, title, mood: moodFor(score, board.goal) };
 }
 
 // ---- Routing ----
@@ -215,7 +215,7 @@ function chart(b, solo) {
   const last = b.events[0], met = b.score >= b.goal, reward = b.reward ? esc(b.reward) : 'Bragging rights';
   const left = b.goal - b.score;
   return `<article class="paper chart" id="c-${esc(b.id)}">
-    <div class="who">${mascot(b.face, b.foil)}<div><h2>${solo ? esc(b.name) : `<a href="#/p/${S.pid}/b/${esc(b.id)}">${esc(b.name)}</a>`}</h2><p>${b.title}</p></div>
+    <div class="who">${mascot(b.face, b.foil, b.mood)}<div><h2>${solo ? esc(b.name) : `<a href="#/p/${S.pid}/b/${esc(b.id)}">${esc(b.name)}</a>`}</h2><p>${b.title}</p></div>
       <p class="score">${fmt(b.score)}<small>${b.score && Math.abs(b.score) <= 1 ? 'star' : 'stars'}</small></p></div>
     <ol class="grid" aria-hidden="true" style="--cols:${b.goal > 20 ? 10 : 5}">${slots}</ol>
     <p class="goal ${met ? 'met' : ''}">${met ? `<strong>Earned:</strong> ${reward}` : `${plural(left, 'more star')} until: <strong>${reward}</strong>`}</p>${b.score < 0 ? '\n    <p class="stamp" aria-hidden="true">GROUNDED</p>' : ''}
@@ -322,7 +322,7 @@ function cardFacts(bid) {
 async function reportCard({ b, good, bad }, { grade, title, comments, signed }) {
   await Promise.all([document.fonts.load('40px "Titan One"'), document.fonts.load('30px Andika'), document.fonts.load('700 30px Andika')]);
   const face = new Image();
-  face.src = 'data:image/svg+xml,' + encodeURIComponent(mascotFile(b.face, b.foil));
+  face.src = 'data:image/svg+xml,' + encodeURIComponent(mascotFile(b.face, b.foil, b.mood));
   await face.decode();
   const W = 1080, H = 1350, c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d');
   const text = (s, x, y, font, color = '#16294A', align = 'left', max) => { g.font = font; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y, max); };
