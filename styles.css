@@ -93,9 +93,20 @@ input[type=range] { padding: 0; min-height: 44px; border: 0; accent-color: var(-
   background: #7A0C09 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 40'%3E%3Cpath d='M13 34C13 0 28 0 30 32 32 0 47 0 47 34' fill='none' stroke='%23FFC72C' stroke-width='6'/%3E%3Cpath d='M37 3l3 6-4 3 4 6' fill='none' stroke='%237A0C09' stroke-width='2.4'/%3E%3C/svg%3E") center / 60px 40px repeat-x;
 }
 [data-theme=drivethru] :is(.top, .hero) h1 { color: var(--trim); }
-[data-theme=drivethru] #scene { object-position: top; }
-@media (min-width: 1100px) { [data-theme=drivethru] #scene { aspect-ratio: 5 / 2; } }
-[data-theme=drivethru] .paper { border-top: 6px solid var(--trim); }
+:is([data-theme=drivethru], [data-theme=gameday]) #scene { object-position: top; }
+@media (min-width: 1100px) { :is([data-theme=drivethru], [data-theme=gameday]) #scene { aspect-ratio: 5 / 2; } }
+:is([data-theme=drivethru], [data-theme=gameday]) .paper { border-top: 6px solid var(--trim); }
+
+/* Groancos: yard lines down the page, and a strip of turf along the top */
+[data-theme=gameday] body {
+  background: repeating-linear-gradient(#0000 0 117px, #ffffff1c 117px 120px) var(--wall);
+}
+[data-theme=gameday] body::before {
+  height: 40px; border-bottom: 5px solid var(--trim);
+  background: #2F7D3B url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 40'%3E%3Cpath d='M0 0h40v40H0z' fill='%23276B32'/%3E%3Cpath d='M40 0v40' stroke='%23fff' stroke-width='3'/%3E%3Cpath d='M8 3v6m16-6v6m32-6v6m16-6v6M8 31v6m16-6v6m32-6v6m16-6v6' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E") center / 80px 40px repeat-x;
+}
+[data-theme=gameday] :is(.top, .hero) h1 { color: #FF6A2B; }
+
 .slogan { font-weight: 700; font-size: 1.1rem; margin-top: 4px; }
 
 /* Header */

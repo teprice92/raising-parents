@@ -10,7 +10,8 @@ export const THEMES = {
   court: { name: 'Family court', wall: '#6E1F2E', deep: '#4A111D', trim: '#D9A93F', rule: '#E9D3D4', tint: '#F8EEEE' },
   drivethru: { name: 'Crackdonald’s', wall: '#B8140F', deep: '#7A0C09', trim: '#FFC72C', rule: '#F6DDB0', tint: '#FFF4D6',
     slogan: 'Over 99 billion excuses served', honor: 'Employee of the Month' },
-  gameday: { name: 'Broncos game day', wall: '#12305E', deep: '#0A1E3D', trim: '#FB4F14', rule: '#F6D5C4', tint: '#FDF0E9' },
+  gameday: { name: 'Denver Groancos', wall: '#0A2343', deep: '#05152B', trim: '#FB4F14', rule: '#F6D5C4', tint: '#FDF0E9',
+    slogan: 'Yelling at the ref since 1960', honor: 'MVP of the Month' },
   space: { name: 'Outer space', wall: '#2B2460', deep: '#171140', trim: '#A98BF5', rule: '#D8D1F3', tint: '#EFECFB' },
 };
 // The version keeps a browser from showing an old picture after one is redrawn.
