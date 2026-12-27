@@ -218,6 +218,11 @@ function render() {
   if (typed && $('#hi')) $('#hi').value = typed;
 }
 
+// The party's own sentences if an owner has set them, otherwise the originals.
+const wheelList = () => { const own = Object.values(S.party.wheel || {}).filter(Boolean).map(w => [w.label, w.text]); return own.length >= 2 ? own : SENTENCES; };
+let onWheel = SENTENCES; // what the open wheel is showing
+const wheelRow = ([label, text] = ['', '']) => `<li class="wrow"><div class="grow"><label>Sentence<input name="text" maxlength="100" value="${esc(text)}" autocomplete="off"></label></div>
+  <div class="wlabel"><label>On the wheel<input name="label" maxlength="12" value="${esc(label)}" autocomplete="off"></label></div><button type="button" class="link" data-act="wheel-drop">Remove</button></li>`;
 const span = back => { const m = monthSpan(back); return [m.from, m.to]; };
 const names = list => list.map(w => esc(w.board.name)).join(' and ');
 function honors(stats) {
@@ -333,6 +338,7 @@ function settingsDialog() {
     <div><label for="f-pn">Party name</label><input id="f-pn" name="name" maxlength="40" required value="${esc(S.party.meta.name)}"></div>
     <label class="check"><input type="checkbox" name="tips" ${S.party.meta.tips ? 'checked' : ''}> Let guests tattle and file appeals</label>
     ${buttons('Save')}
+    <h3>Wheel of Consequences</h3><div><button type="button" data-act="wheel-edit">Edit sentences</button></div>
     <h3>Owner key</h3><p>Anyone with this key can give stars, edit boards and end the party. Share it only with co-owners.</p>
     <p class="key">${esc(me.parties[S.pid].key)}</p>
     <div class="row"><button type="button" data-act="copy" data-text="${esc(me.parties[S.pid].key)}">Copy key</button><button type="button" data-act="rotate">Change key</button><button type="button" data-act="lock">Lock this device</button></div>
@@ -586,6 +592,19 @@ const forms = {
     await store.update(P('meta'), { name, tips: !!d.tips });
     dlg.close();
   },
+  async wheel(_, form) {
+    const list = [...form.querySelectorAll('.wrow')].map(row => {
+      const text = $('[name=text]', row).value.trim(), label = $('[name=label]', row).value.trim();
+      // No label: as many whole words as fit in 12 characters.
+      const short = text.length <= 12 ? text : text.slice(0, 13).replace(/\s+\S*$/, '').slice(0, 12);
+      if (!text && label) throw new Error(`“${label}” needs a sentence.`);
+      return { label: label || short, text };
+    }).filter(w => w.text);
+    if (list.length < 2) throw new Error('The wheel needs at least 2 sentences.');
+    try { await store.set(P('wheel'), list); }
+    catch (e) { throw denied(e) ? new Error('Firebase refused this. Publish the newest database.rules.json in the Rules tab, then save again.') : e; }
+    dlg.close(); toast('Wheel saved');
+  },
   async unlock(d) {
     const key = 'STAR-' + (d.key.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^STAR/, '').match(/.{1,4}/g) || []).join('-'), { pid } = S;
     try { await claim(pid, key); }
@@ -699,26 +718,39 @@ const acts = {
   certificate: d => imageDialog('Parent of the Month', 'parent-of-the-month.png', () => certificate(+d.back)),
   recap: () => imageDialog(`${recapYear()} in review`, 'year-in-review.png', yearCard),
   wheel(d) {
-    const n = SENTENCES.length, step = 360 / n, colors = ['#FFC928', '#7DB9FF', '#FF9A8A', '#8FE09A'];
+    onWheel = wheelList();
+    const n = onWheel.length, step = 360 / n, colors = ['#FFC928', '#7DB9FF', '#FF9A8A', '#8FE09A'];
     const at = deg => { const a = (deg - 90) * Math.PI / 180; return `${(100 + 96 * Math.cos(a)).toFixed(2)} ${(100 + 96 * Math.sin(a)).toFixed(2)}`; };
     open(`<div class="stack"><h2>Wheel of Consequences</h2><p>${esc(S.party.boards[d.b].name)} is grounded. One spin, no appeals.</p>
-      <div class="wheel"><svg viewBox="0 0 200 200" aria-hidden="true"><g id="disc">${SENTENCES.map(([label], i) => `<path d="M100 100L${at((i - .5) * step)}A96 96 0 0 1 ${at((i + .5) * step)}Z" fill="${colors[i % 4]}" stroke="#16294A" stroke-width="2"/>
-        <text transform="rotate(${i * step - 90} 100 100)" x="180" y="104" text-anchor="end">${label}</text>`).join('')}<circle cx="100" cy="100" r="11" fill="#fff" stroke="#16294A" stroke-width="2"/></g><path d="M90 -7h20l-10 19z" fill="#C92A1C" stroke="#16294A" stroke-width="2" stroke-linejoin="round"/></svg></div>
-      <p id="verdict" class="verdict" role="status"></p><div class="row end"><button data-act="close">Close</button><button class="gold" data-act="spin" data-b="${esc(d.b)}">Spin</button></div></div>`);
+      <div class="wheel"><svg viewBox="0 0 200 200" aria-hidden="true"><g id="disc">${onWheel.map(([label], i) => `<path d="M100 100L${at((i - .5) * step)}A96 96 0 0 1 ${at((i + .5) * step)}Z" fill="${colors[i === n - 1 && n % 4 === 1 ? 1 : i % 4]}" stroke="#16294A" stroke-width="2"/>
+        <text transform="rotate(${i * step - 90} 100 100)" x="180" y="104" text-anchor="end">${esc(label)}</text>`).join('')}<circle cx="100" cy="100" r="11" fill="#fff" stroke="#16294A" stroke-width="2"/></g><path d="M90 -7h20l-10 19z" fill="#C92A1C" stroke="#16294A" stroke-width="2" stroke-linejoin="round"/></svg></div>
+      <p id="verdict" class="verdict" role="status"></p><div class="row end"><button id="wheel-edit" data-act="wheel-edit">Edit sentences</button><button data-act="close">Close</button><button class="gold" data-act="spin" data-b="${esc(d.b)}">Spin</button></div></div>`);
   },
   async spin(d, el) {
     el.disabled = true;
-    const i = +pick('01234567', 1), path = P(`events/${newId()}`), by = S.members[store.uid]?.name || me.name;
+    $('#wheel-edit')?.remove();
+    const list = onWheel, alphabet = 'abcdefghijkl'.slice(0, list.length);
+    const i = alphabet.indexOf(pick(alphabet, 1)), path = P(`events/${newId()}`), by = S.members[store.uid]?.name || me.name;
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const disc = $('#disc'), end = 360 * 6 - i * (360 / SENTENCES.length);
+    const disc = $('#disc'), end = 360 * 6 - i * (360 / list.length);
     disc.style.transform = `rotate(${end}deg)`;
     if (!calm) disc.animate([{ transform: 'rotate(0)' }, { transform: `rotate(${end}deg)` }], { duration: 3600, easing: 'cubic-bezier(.12,.7,.1,1)' });
     // Counts even if the dialog is closed mid-spin. No dodging.
     await new Promise(r => setTimeout(r, calm ? 0 : 3700));
-    if ($('#verdict')) $('#verdict').textContent = SENTENCES[i][1];
+    if ($('#verdict')) $('#verdict').textContent = list[i][1];
     if (el.isConnected) el.remove();
-    await store.set(path, { at: store.now(), board: d.b, type: 'reward', value: 0, reason: SENTENCES[i][1], ...(by && { by }) });
+    await store.set(path, { at: store.now(), board: d.b, type: 'reward', value: 0, reason: list[i][1], ...(by && { by }) });
   },
+  'wheel-edit': () => open(`<form data-form="wheel" novalidate><h2>Wheel sentences</h2><p>Between 2 and 12. Leave “On the wheel” blank to use the first few words.</p>
+    <ul id="wrows">${wheelList().map(wheelRow).join('')}</ul>
+    <div class="row"><button type="button" id="wheel-add" data-act="wheel-add">Add a sentence</button>${S.party.wheel ? '<button type="button" class="link" data-act="wheel-reset">Bring back the originals</button>' : ''}</div>${buttons('Save wheel')}</form>`),
+  'wheel-add'() {
+    const list = $('#wrows');
+    if (list.children.length < 12) { list.insertAdjacentHTML('beforeend', wheelRow()); $('input', list.lastElementChild).focus(); }
+    $('#wheel-add').disabled = list.children.length >= 12;
+  },
+  'wheel-drop'(_, el) { el.closest('li').remove(); $('#wheel-add').disabled = false; $('#wheel-add').focus(); },
+  async 'wheel-reset'() { await store.set(P('wheel'), null); dlg.close(); toast('The original sentences are back'); },
   'react-pick': d => open(`<div class="stack"><h2>React</h2><div class="row emoji">${Object.entries(REACTIONS).map(([k, emoji]) => `<button data-act="react" data-e="${esc(d.e)}" data-k="${k}" aria-label="${k}">${emoji}</button>`).join('')}</div><div class="row end"><button data-act="close">Cancel</button></div></div>`),
   async react(d) {
     const mine = S.reactions?.[d.e]?.[store.uid];

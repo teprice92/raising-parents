@@ -145,6 +145,10 @@ label, legend { display: block; font-weight: 700; margin: 0 0 4px; padding: 0; }
 .wheel svg { display: block; width: min(330px, 100%); margin: auto; overflow: visible; }
 .wheel text { font: 700 11px Andika, sans-serif; fill: var(--ink); }
 #disc { transform-origin: 100px 100px; }
+.wrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; padding: 12px 0; border-top: 1px solid var(--rule); }
+.wrow label { margin: 0; font-size: .92rem; }
+.wrow .grow { flex-basis: 100%; }
+.wlabel { flex: 1; }
 .verdict { font: 400 1.3rem/1.25 var(--display); text-align: center; min-height: 1.7em; }
 .void { text-decoration: line-through; }
 

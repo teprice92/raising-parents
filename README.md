@@ -11,7 +11,7 @@ Gold star charts for the people who raised you.
 - **Rewards.** Set a star goal and a prize, then hand it over when they earn it.
 - **Parent of the Month.** The monthly leader wears a crown and gets a certificate.
 - **Badges.** Earned automatically, from Hot Streak to Repeat Offender.
-- **Wheel of Consequences.** Grounded parents get one spin for a silly sentence.
+- **Wheel of Consequences.** Grounded parents get one spin for a silly sentence. Owners can write their own under Settings.
 - **Year in review.** A recap image, available in December and January.
 - **Reactions.** Anyone at the party can react to an entry in the record.
 - **Tattle box.** Guests can suggest adding or removing a star, and parents can appeal a removal. An owner decides.

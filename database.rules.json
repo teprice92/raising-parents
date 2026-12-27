@@ -42,6 +42,14 @@
             "$other": { ".validate": false }
           }
         },
+        "wheel": {
+          "$i": {
+            ".validate": "$i.matches(/^([0-9]|1[01])$/) && newData.hasChildren(['label', 'text'])",
+            "label": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 12" },
+            "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100" },
+            "$other": { ".validate": false }
+          }
+        },
         "events": {
           "$eid": {
             ".validate": "newData.hasChildren(['board', 'type', 'value', 'at']) && newData.parent().parent().child('boards/' + newData.child('board').val()).exists()",
