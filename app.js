@@ -336,6 +336,16 @@ async function reportCard(bid) {
     for (const l of lines) { text(l, 110, y, `32px ${A}`, e.value < 0 ? '#C92A1C' : '#16294A', 'left', 860); y += 42; }
     y += 20;
   }
+  if (b.score < 0) {
+    g.save(); g.translate(795, 482); g.rotate(-9 * Math.PI / 180);
+    g.font = `56px ${D}`;
+    const w = g.measureText('GROUNDED').width + 48;
+    g.beginPath(); g.roundRect(-w / 2, -43, w, 86, 14);
+    g.fillStyle = '#fffffff0'; g.fill();
+    g.strokeStyle = '#C92A1C'; g.lineWidth = 9; g.stroke();
+    text('GROUNDED', 0, 20, `56px ${D}`, '#C92A1C', 'center');
+    g.restore();
+  }
   text('Signed, your children', W / 2, 1258, `28px ${A}`, '#4A5D7E', 'center');
   return c;
 }
