@@ -227,7 +227,7 @@ function render() {
   const people = rows(S.members).sort((a, b) => a.at - b.at);
   const header = `${practiceNote()}<header class="top">
     <a class="crumb" href="${inside ? `#/p/${S.pid}` : '#/'}">← ${inside ? esc(meta.name) : 'All parties'}</a>
-    ${inside ? '' : `<h1>${esc(meta.name)}</h1>${themeNow().slogan ? `<p class="slogan">${themeNow().slogan}</p>` : ''}
+    ${inside ? '' : `<h1>${esc(meta.name)}</h1><p class="slogan">${themeNow().slogan}</p>
     <div class="row">${S.owner ? '<span class="badge">Owner</span>' : ''}
       ${S.owner ? '' : '<button class="gold" id="b-key" data-act="unlock">Become an owner</button>'}<button id="b-share" data-act="share">Invite people</button>
       ${S.owner ? '<button id="b-add" data-act="add">Add a parent</button><button id="b-set" data-act="settings">Settings</button>' : ''}</div>
@@ -319,7 +319,7 @@ function bingoPage() {
     ${S.owner ? '<div class="row"><button id="sq-edit" data-act="squares">Edit squares</button><button id="deal" data-act="redeal">Deal a new card</button></div>' : ''}</section>`;
 }
 const names = list => list.map(w => esc(w.board.name)).join(' and ');
-const honor = () => themeNow().honor || 'Parent of the Month';
+const honor = () => themeNow().honor;
 function honors(stats) {
   const line = (back, text) => {
     const { winners } = standings(stats, ...span(back)), m = monthSpan(back);
