@@ -259,7 +259,7 @@ function giveDialog(bid, kind, tip) {
     ${tip ? '<p>The owner decides whether it counts.</p>' : ''}
     <fieldset><legend>${tip ? 'They should' : 'How many'}</legend><div class="picks kinds ${tip ? 'two' : ''}">${kinds.map(k => `<label><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}>${icon(KINDS[k].art)}${tip ? (k === 'star' ? 'Gain a star' : 'Lose a star') : KINDS[k].pick} (${KINDS[k].value > 0 ? '+' : ''}${fmt(KINDS[k].value)})</label>`).join('')}</div></fieldset>
     <div><label for="f-reason">Reason <span class="hint">(optional)</span></label><input id="f-reason" name="reason" maxlength="140" autocomplete="off"><div class="chips" id="chips">${chips(kind)}</div></div>
-    ${tip ? nameField() : ''}${buttons(tip ? 'Send to owner' : 'Put it on the record')}</form>`);
+    ${nameField()}${buttons(tip ? 'Send to owner' : 'Put it on the record')}</form>`);
 }
 
 function boardDialog(bid) {
@@ -388,6 +388,13 @@ async function sendTip(tip, name) {
 }
 const myName = d => { const n = d.from?.trim() || S.members[store.uid]?.name || me.name; if (d.from) { me.name = n; saveMe(); } return n; };
 
+// Owners who never joined get added to the party, so the record can say who did what.
+const ownerName = d => {
+  const name = myName(d);
+  if (name && !S.members[store.uid]) store.set(`members/${S.pid}/${store.uid}`, { name, at: store.now() }).catch(failed);
+  return name;
+};
+
 // ---- Form submissions ----
 const forms = {
   async create(d) {
@@ -414,7 +421,7 @@ const forms = {
   },
   async give(d, form) {
     const id = newId(), k = KINDS[d.kind], b = S.party.boards[form.dataset.b], reason = d.reason.trim();
-    const by = S.members[store.uid]?.name || me.name;
+    const by = ownerName(d);
     dlg.close();
     addEvent(id, { board: form.dataset.b, type: k.type || d.kind, value: k.value, ...(reason && { reason }), ...(by && { by }) }).catch(failed);
     toast(`${k.label} ${k.value < 0 ? 'from' : 'for'} ${b.name}`, 'Undo', () => store.set(P(`events/${id}`), null).catch(failed));
@@ -446,7 +453,7 @@ const forms = {
     try { await claim(pid, key); }
     catch (e) { throw denied(e) ? new Error('That key doesn’t open this party.') : e; }
     me.parties[pid] = { ...me.parties[pid], key }; saveMe();
-    dlg.close(); watchInbox(); toast('You’re an owner now');
+    ownerName(d); dlg.close(); watchInbox(); toast('You’re an owner now');
   },
 };
 
@@ -476,7 +483,7 @@ const acts = {
   appeal: d => open(`<form data-form="appeal" data-b="${esc(d.b)}" data-e="${esc(d.e)}"><h2>Appeal this decision</h2>
     <p>“${esc(S.party.events[d.e]?.reason || 'No reason given')}”</p>
     <div><label for="f-reason">Your defense <span class="hint">(optional)</span></label><input id="f-reason" name="reason" maxlength="140" autocomplete="off"><div class="chips">${chips('appeal')}</div></div>${nameField()}${buttons('File appeal')}</form>`),
-  unlock: () => open(`<form data-form="unlock"><h2>Enter owner key</h2><div><label for="f-key">Owner key</label><input id="f-key" name="key" required autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="STAR-XXXX-XXXX-XXXX-XXXX"></div>${buttons('Unlock')}</form>`),
+  unlock: () => open(`<form data-form="unlock"><h2>Enter owner key</h2><div><label for="f-key">Owner key</label><input id="f-key" name="key" required autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="STAR-XXXX-XXXX-XXXX-XXXX"></div>${nameField()}${buttons('Unlock')}</form>`),
   share() {
     const url = partyLink(S.pid);
     open(`<div class="stack"><h2>Invite people</h2><p>Anyone with this link can join and look. They can’t change anything without the owner key.</p>
@@ -490,7 +497,7 @@ const acts = {
     toast('Erased from the record', 'Undo', () => store.set(P(`events/${id}`), old).catch(failed));
   },
   reward(d) {
-    const b = boardStats(d.b), id = newId(), by = S.members[store.uid]?.name;
+    const b = boardStats(d.b), id = newId(), by = S.members[store.uid]?.name || me.name;
     addEvent(id, { board: d.b, type: 'reward', value: -b.goal, reason: b.reward || 'Bragging rights', ...(by && { by }) }).catch(failed);
     toast(`${plural(b.goal, 'star')} cashed in`, 'Undo', () => store.set(P(`events/${id}`), null).catch(failed));
   },
