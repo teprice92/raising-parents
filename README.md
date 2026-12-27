@@ -19,6 +19,11 @@ Gold star charts for the people who raised you.
 - **Wanted posters.** Turn any removed star into a poster.
 - **Parent Bingo and Head to head.** One shared bingo card with squares owners can edit, and a stat-by-stat face-off.
 - **Horoscopes.** A new one for each parent every day, on their full record.
+- **The Gazette.** A front page written from the week's record. Owners can edit it for everyone.
+- **Trading cards.** One per parent, with stats owners can edit.
+- **Predictions.** Guess who gets grounded next. The app keeps score.
+- **Double star days.** Pick a day when everything counts twice.
+- **Sounds and holiday hats.** Sound can be turned off at the bottom of the party page.
 - **Tattle box.** Guests can suggest adding or removing a star, and parents can appeal a removal. An owner decides.
 - **Report cards.** Save a graded image for the family chat. Owners can edit the grade, comments and sign-off first.
 

@@ -2,6 +2,8 @@ import { openStore } from './store.js';
 import { mascot, mascotFile, moodFor, icon, FACES, FOILS, SPRITES } from './art.js';
 import { badges, groundings, standings, monthSpan, recap, recapYear, isSentence, SENTENCES, REACTIONS } from './fun.js';
 import { horoscope, excuse, hideout, newSquares, bingoLines, tape } from './play.js';
+import { today, readDay, holidayHat, nextHolidays, gazette, cardWords, predictionScores } from './press.js';
+import { play } from './sound.js';
 import { VERSION, UPDATED } from './version.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -30,7 +32,7 @@ const KINDS = {
   sentence: { label: 'Sentence', value: 0, art: 'gavel', type: 'reward' }, // a 'reward' worth 0, so the rules accept it
   reward: { label: 'Reward handed over', art: 'gift' },
 };
-const kindOf = e => Object.entries(KINDS).find(([id, k]) => (k.type || id) === e.type && k.value === e.value)?.[1] || KINDS[e.type] || KINDS.star;
+const kindOf = e => Object.entries(KINDS).find(([id, k]) => (k.type || id) === e.type && k.value === (e.double ? e.value / 2 : e.value))?.[1] || KINDS[e.type] || KINDS.star;
 // 1.5 -> 1½, -0.5 -> −½
 const fmt = n => { const a = Math.abs(n), w = Math.floor(a); return (n < 0 ? '−' : '') + (w || a === w ? w : '') + (a > w ? '½' : ''); };
 
@@ -96,7 +98,7 @@ async function route() {
   const [, p, pid, view, id] = readAddress(), bid = view === 'b' ? id : undefined;
   scrollTo(0, 0);
   if (p !== 'p' || !/^[a-z0-9]{10}$/.test(pid || '')) { S = {}; return renderHome(); }
-  const mine = S = { pid, bid, view, owner: false, party: undefined, members: {}, inbox: {}, reactions: null };
+  const mine = S = { pid, bid, view, owner: false, party: undefined, members: {}, inbox: {}, reactions: null, guesses: null };
   app.innerHTML = '<p class="loading">Finding the party…</p>';
   setTimeout(() => {
     if (S === mine && S.party === undefined && $('.loading')) $('.loading').textContent = 'Still looking. Check your internet connection.';
@@ -106,6 +108,7 @@ async function route() {
   stops.push(store.watch(`members/${pid}`, v => { S.members = v || {}; render(); }));
   // Refused until the newest database rules are published; the app just hides reactions then.
   stops.push(store.watch(`reactions/${pid}`, v => { S.reactions = v || {}; render(); }, () => {}));
+  stops.push(store.watch(`predictions/${pid}`, v => { S.guesses = v || {}; render(); }, () => {}));
   const key = me.parties[pid]?.key;
   if (key) {
     try { await claim(pid, key); } catch {
@@ -138,6 +141,11 @@ function onParty(party) {
       if (!before.events?.[id] && e.value > 0) S.fresh[e.board] = (S.fresh[e.board] || 0) + e.value;
   }
   render();
+  if (before && party) {
+    // Only things that just happened, not old entries coming back through Undo.
+    const latest = rows(party.events).filter(e => !before.events?.[e.id] && e.at > Date.now() - 20000).sort((a, b) => b.at - a.at)[0];
+    if (latest && !me.mute) play(isSentence(latest) ? 'gavel' : { half: 'half', star: 'star', super: 'super', strike: 'strike', reward: 'reward' }[kindOf(latest) === KINDS.half ? 'half' : latest.type]);
+  }
   for (const bid of Object.keys(S.fresh)) {
     const b = party.boards?.[bid] && boardStats(bid);
     if (b && b.score >= b.goal && b.score - S.fresh[bid] < b.goal) burst(document.getElementById(`c-${bid}`));
@@ -209,12 +217,12 @@ function render() {
     const stats = boards.map(boardStats).sort((a, b) => b.score - a.score || a.created - b.created);
     const crowned = new Set(standings(stats, ...span()).winners.map(w => w.board.id));
     stats.forEach(b => b.crown = crowned.has(b.id));
-    body = inbox() + honors(stats) + (stats.length ? `<div class="charts">${stats.map(b => chart(b)).join('')}</div>`
+    body = doubleBanner() + inbox() + honors(stats) + (stats.length ? `<div class="charts">${stats.map(b => chart(b)).join('')}</div>`
       : `<section class="paper empty">${mascot('specs', 'gold')}<h2>No parents enrolled</h2>
         <p>${S.owner ? 'Add one and start handing out stars.' : 'The owner hasn’t added anyone yet.'}</p>
-        ${S.owner ? '<button class="gold" id="b-add2" data-act="add">Add a parent</button>' : ''}</section>`) + (stats.length ? bounties() + games(stats) : '');
+        ${S.owner ? '<button class="gold" id="b-add2" data-act="add">Add a parent</button>' : ''}</section>`) + (stats.length ? predictions(stats) + bounties() + games(stats) : '');
   }
-  const foot = `<footer class="foot">${S.owner ? '' : 'Only owners can give stars. <button class="link" id="b-key" data-act="unlock">Enter owner key</button>'}${window.isIOS && !installed && joined ? '<p>To keep this party on your home screen, tap Share, then Add to Home Screen.</p>' : ''}</footer>`;
+  const foot = `<footer class="foot">${S.owner ? '' : 'Only owners can give stars. <button class="link" id="b-key" data-act="unlock">Enter owner key</button>'}${window.isIOS && !installed && joined ? '<p>To keep this party on your home screen, tap Share, then Add to Home Screen.</p>' : ''}<p><button class="link" id="b-mute" data-act="mute" aria-pressed="${!me.mute}">Sound: ${me.mute ? 'off' : 'on'}</button></p></footer>`;
   // Don't yank a half-typed name away when someone else's update arrives.
   const typed = $('#hi')?.value;
   paint(header + body + foot, S.bid ? S.party.boards[S.bid].name : meta.name);
@@ -227,6 +235,23 @@ let onWheel = SENTENCES; // what the open wheel is showing
 const wheelRow = ([label, text] = ['', '']) => `<li class="wrow"><div class="grow"><label>Sentence<input name="text" maxlength="100" value="${esc(text)}" autocomplete="off"></label></div>
   <div class="wlabel"><label>On the wheel<input name="label" maxlength="12" value="${esc(label)}" autocomplete="off"></label></div><button type="button" class="link" data-act="wheel-drop">Remove</button></li>`;
 const span = back => { const m = monthSpan(back); return [m.from, m.to]; };
+function doubleBanner() {
+  const d = S.party.double;
+  if (!d || d.date < today()) return '';
+  const name = d.label ? `: ${esc(d.label)}` : '';
+  return `<p class="notice double">${icon('star')}${icon('star')} <strong>${d.date === today() ? `Double star day${name}!` : `Double star day coming${name}`}</strong> ${d.date === today() ? 'Everything counts twice today, good and bad.' : `Everything counts twice on ${readDay(d.date).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}.`}</p>`;
+}
+function predictions(stats) {
+  if (!S.guesses) return '';
+  const { people, rounds } = predictionScores(stats, S.guesses), here = people.filter(p => S.members[p.uid]);
+  const mine = here.find(p => p.uid === store.uid)?.now, open = stats.filter(b => b.score >= 0), inNow = here.filter(p => p.now).length;
+  const top = here.filter(p => p.right).sort((a, b) => b.right - a.right);
+  return `<section class="paper inbox below"><h2>Who gets grounded next?</h2>
+    ${!open.length ? '<p>Everyone is already grounded. Impressive.</p>' : !S.members[store.uid] ? '<p>Join the party to make a guess.</p>'
+    : `<div class="row guesses">${open.map(b => `<button id="g-${esc(b.id)}" data-act="guess" data-b="${esc(b.id)}" aria-pressed="${mine === b.id}">${mascot(b.face, b.foil, b.mood)}${esc(b.name)}</button>`).join('')}</div>
+      <p class="hint">${mine ? 'Guess locked in. You can change it until someone gets grounded.' : 'Pick one. Guesses reset each time someone gets grounded.'} ${inNow ? `${inNow} ${inNow === 1 ? 'guess' : 'guesses'} in.` : ''}</p>`}
+    ${top.length ? `<h3>Who knows them best</h3><ol class="ranks">${top.slice(0, 5).map(p => `<li><strong>${esc(S.members[p.uid].name)}</strong> ${p.right} of ${rounds} right</li>`).join('')}</ol>` : ''}</section>`;
+}
 function bounties() {
   const list = rows(S.party.bounties).sort((a, b) => a.at - b.at), claimed = new Set(Object.values(S.inbox[store.uid] || {}).filter(t => t?.kind === 'bounty').map(t => t.event));
   if (!list.length && !S.owner) return '';
@@ -236,7 +261,8 @@ function bounties() {
     ${S.owner ? '<button id="b-bounty" data-act="bounty" style="margin-top:12px">Post a bounty</button>' : ''}</section>`;
 }
 function games(stats) {
-  return `<section class="paper inbox below"><h2>Games</h2><ul>
+  return `<section class="paper inbox below"><h2>Games and gossip</h2><ul>
+    <li class="item"><div><strong>The Gazette</strong><small>This week’s news, printed and biased</small></div><button id="b-gazette" data-act="gazette">Read it</button></li>
     ${stats.length > 1 ? '<li class="item"><div><strong>Head to head</strong><small>Two parents, one tale of the tape</small></div><button id="b-versus" data-act="versus">Compare</button></li>' : ''}
     <li class="item"><div><strong>Parent Bingo</strong><small>One card for the whole party. Best at family gatherings.</small></div><a class="btn" href="#/p/${S.pid}/bingo">Play</a></li></ul></section>`;
 }
@@ -286,7 +312,7 @@ function chart(b, solo) {
   const last = b.events.find(e => e !== b.sentence), met = b.score >= b.goal, reward = b.reward ? esc(b.reward) : 'Bragging rights';
   const left = b.goal - b.score;
   return `<article class="paper chart" id="c-${esc(b.id)}">
-    <div class="who">${mascot(b.face, b.foil, b.mood, b.crown)}<div><h2>${solo ? esc(b.name) : `<a href="#/p/${S.pid}/b/${esc(b.id)}">${esc(b.name)}</a>`}</h2><p>${b.title}</p>${solo ? '' : medals(b)}</div>
+    <div class="who ${b.crown || holidayHat() ? 'hat' : ''}">${mascot(b.face, b.foil, b.mood, b.crown || holidayHat())}<div><h2>${solo ? esc(b.name) : `<a href="#/p/${S.pid}/b/${esc(b.id)}">${esc(b.name)}</a>`}</h2><p>${b.title}</p>${solo ? '' : medals(b)}</div>
       <p class="score">${fmt(b.score)}<small>${b.score && Math.abs(b.score) <= 1 ? 'star' : 'stars'}</small></p></div>
     <ol class="grid" aria-hidden="true" style="--cols:${b.goal > 20 ? 10 : b.goal <= 7 ? b.goal : 5}">${slots}</ol>
     <p class="goal ${met ? 'met' : ''}">${met ? `<strong>Earned:</strong> ${reward}` : `${plural(left, 'more star')} until: <strong>${reward}</strong>`}</p>${b.score < 0 ? '\n    <p class="stamp" aria-hidden="true">GROUNDED</p>' : ''}${b.sentence ? `\n    <p class="sentence">${icon('gavel')} <strong>Sentence:</strong> ${esc(b.sentence.reason)}</p>` : ''}
@@ -296,7 +322,7 @@ function chart(b, solo) {
         <button id="x-${esc(b.id)}" data-act="give" data-kind="strike" data-b="${esc(b.id)}">${icon('gone')} Remove stars</button>
         ${met ? `<button id="r-${esc(b.id)}" data-act="reward" data-b="${esc(b.id)}">${icon('gift')} Hand over reward</button>` : ''}${b.score < 0 && !b.sentence ? `<button id="w-${esc(b.id)}" data-act="wheel" data-b="${esc(b.id)}">${icon('gavel')} Spin the wheel</button>` : ''}`
       : S.party.meta.tips ? `<button id="t-${esc(b.id)}" data-act="tip" data-b="${esc(b.id)}">Tattle</button>${b.score < 0 ? (sorry(b.id) ? '<p class="hint">Apology sent. Await judgment.</p>' : `<button id="ap-${esc(b.id)}" data-act="apologize" data-b="${esc(b.id)}">Write an apology</button>`) : ''}` : ''}
-      ${solo ? `<button id="rc-${esc(b.id)}" data-act="report" data-b="${esc(b.id)}">Report card</button>${S.owner ? `<button id="e-${esc(b.id)}" data-act="edit" data-b="${esc(b.id)}">Edit</button>` : ''}`
+      ${solo ? `<button id="rc-${esc(b.id)}" data-act="report" data-b="${esc(b.id)}">Report card</button><button id="tc-${esc(b.id)}" data-act="card" data-b="${esc(b.id)}">Trading card</button>${S.owner ? `<button id="e-${esc(b.id)}" data-act="edit" data-b="${esc(b.id)}">Edit</button>` : ''}`
       : `<a class="btn" href="#/p/${S.pid}/b/${esc(b.id)}">Full record</a>`}
     </div></article>`;
 }
@@ -304,7 +330,7 @@ function chart(b, solo) {
 function log(b) {
   const pending = new Set(Object.values(S.inbox[store.uid] || {}).map(t => t?.event));
   return `<section class="paper log"><h2>Permanent record</h2>${b.events.length ? `<ul>${b.events.map(e => {
-    const k = kindOf(e), tail = e.value ? (e.value > 0 ? '+' : '') + fmt(e.value) : '';
+    const k = kindOf(e), tail = e.value ? (e.value > 0 ? '+' : '') + fmt(e.value) + (e.double ? ' (double day)' : '') : '';
     return `<li class="item">${icon(k.art)}<div><strong class="${e.type === 'overturned' ? 'void' : ''}">${esc(e.reason || k.label)}</strong>
       <small>${e.reason ? k.label + (tail ? `, ${tail}` : '') : tail} ${e.by ? `from ${esc(e.by)}` : ''} · <time datetime="${new Date(e.at).toISOString()}">${ago(e.at)}</time></small>${reactions(e)}</div>
       ${S.owner ? `<button class="link" id="d-${esc(e.id)}" data-act="erase" data-e="${esc(e.id)}">Erase</button>`
@@ -321,7 +347,7 @@ function inbox() {
     const who = esc(S.party.boards[t.board].name), strike = S.party.events?.[t.event];
     const what = t.kind === 'appeal' ? `Appeal for ${who}${strike?.reason ? `: “${esc(strike.reason)}”` : ''}` : t.kind === 'bounty' ? `${who} claims a bounty: “${esc(S.party.bounties[t.event].text)}”` : t.kind === 'apology' ? `Letter of apology from ${who}` : t.kind === 'star' ? `Give ${who} a star` : `Take a star from ${who}`;
     return `<li class="item">${icon({ star: 'star', bounty: 'star', apology: 'half' }[t.kind] || 'gone')}<div><strong>${what}</strong><small>${esc(t.from)} says: ${t.text ? esc(t.text) : 'no comment'}</small></div>
-      <span class="row"><button data-act="accept" data-t="${esc(t.path)}">${{ appeal: 'Give it back', bounty: 'Pay up', apology: 'Accept (+½)' }[t.kind] || 'Approve'}</button><button class="link" data-act="toss" data-t="${esc(t.path)}">${{ appeal: 'Deny', bounty: 'Deny', apology: 'Reject' }[t.kind] || 'Toss'}</button></span></li>`;
+      <span class="row"><button data-act="accept" data-t="${esc(t.path)}">${{ appeal: 'Give it back', bounty: 'Pay up', apology: `Accept (+${fmt(times() / 2)})` }[t.kind] || 'Approve'}</button><button class="link" data-act="toss" data-t="${esc(t.path)}">${{ appeal: 'Deny', bounty: 'Deny', apology: 'Reject' }[t.kind] || 'Toss'}</button></span></li>`;
   }).join('')}</ul></section>`;
 }
 
@@ -337,7 +363,18 @@ function ago(t) {
 // ---- Dialogs ----
 function open(html) { dlg.innerHTML = html; if (!dlg.open) dlg.showModal(); dlg.scrollTop = 0; }
 const buttons = (go, cls = 'gold') => `<p class="err" role="alert"></p><div class="row end"><button type="button" data-act="close">Cancel</button><button class="${cls}">${go}</button></div>`;
-const chips = kind => IDEAS[kind].map(t => `<button type="button" data-act="chip">${esc(t)}</button>`).join('');
+// Reasons this family really uses come first, most common on top.
+function learned(kind) {
+  const seen = {}, gives = kind === 'half' ? ['half'] : kind === 'star' || kind === 'super' ? ['star', 'super'] : ['strike', 'lessHalf', 'less3'];
+  for (const e of Object.values(S.party?.events || {})) {
+    if (!e.reason || e.reason.length > 60 || /^(Bounty|Apology accepted): /.test(e.reason) || !gives.some(k => KINDS[k] === kindOf(e))) continue;
+    const x = seen[e.reason.toLowerCase()] ??= { text: e.reason, n: 0, at: 0 };
+    x.n++; if (e.at > x.at) { x.at = e.at; x.text = e.reason; }
+  }
+  return Object.values(seen).sort((a, b) => b.n - a.n || b.at - a.at).slice(0, 5).map(x => x.text);
+}
+const reasonsFor = kind => { const own = kind === 'appeal' ? [] : learned(kind), has = new Set(own.map(t => t.toLowerCase())); return [...own, ...IDEAS[kind].filter(t => !has.has(t.toLowerCase()))].slice(0, 8); };
+const chips = kind => reasonsFor(kind).map(t => `<button type="button" data-act="chip">${esc(t)}</button>`).join('');
 const nameField = () => S.members[store.uid] ? '' : `<div><label for="f-from">Your name</label><input id="f-from" name="from" maxlength="24" required value="${esc(me.name)}"></div>`;
 
 function giveDialog(bid, kind, tip) {
@@ -345,7 +382,7 @@ function giveDialog(bid, kind, tip) {
   const kinds = tip ? ['star', 'strike'] : less ? ['lessHalf', 'strike', 'less3'] : ['half', 'star', 'super'];
   open(`<form data-form="${tip ? 'tip' : 'give'}" data-b="${esc(bid)}"><h2>${tip ? `Tattle on ${name}` : less ? `Remove stars from ${name}` : `Add stars for ${name}`}</h2>
     ${tip ? '<p>The owner decides whether it counts.</p>' : ''}
-    <fieldset><legend>${tip ? 'They should' : 'How many'}</legend><div class="picks kinds ${tip ? 'two' : ''}">${kinds.map(k => `<label><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}>${icon(KINDS[k].art)}${tip ? (k === 'star' ? 'Gain a star' : 'Lose a star') : KINDS[k].pick} (${KINDS[k].value > 0 ? '+' : ''}${fmt(KINDS[k].value)})</label>`).join('')}</div></fieldset>
+    <fieldset><legend>${tip ? 'They should' : 'How many'}</legend><div class="picks kinds ${tip ? 'two' : ''}">${kinds.map(k => `<label><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}>${icon(KINDS[k].art)}${tip ? (k === 'star' ? 'Gain a star' : 'Lose a star') : KINDS[k].pick} (${KINDS[k].value > 0 ? '+' : ''}${fmt(KINDS[k].value * times())})</label>`).join('')}</div></fieldset>
     <div><label for="f-reason">Reason <span class="hint">(optional)</span></label><input id="f-reason" name="reason" maxlength="140" autocomplete="off"><div class="chips" id="chips">${chips(kind)}</div></div>
     ${nameField()}${buttons(tip ? 'Send to owner' : 'Put it on the record')}</form>`);
 }
@@ -366,6 +403,7 @@ function settingsDialog() {
     <div><label for="f-pn">Party name</label><input id="f-pn" name="name" maxlength="40" required value="${esc(S.party.meta.name)}"></div>
     <label class="check"><input type="checkbox" name="tips" ${S.party.meta.tips ? 'checked' : ''}> Let guests tattle and file appeals</label>
     ${buttons('Save')}
+    <h3>Double star day</h3><div><button type="button" data-act="double">${S.party.double?.date >= today() ? 'Change or cancel' : 'Plan one'}</button></div>
     <h3>Wheel of Consequences</h3><div><button type="button" data-act="wheel-edit">Edit sentences</button></div>
     <h3>Owner key</h3><p>Anyone with this key can give stars, edit boards and end the party. Share it only with co-owners.</p>
     <p class="key">${esc(me.parties[S.pid].key)}</p>
@@ -384,7 +422,7 @@ function keyDialog(key, title) {
 // ---- Report card image ----
 // A blank page with the red trim, plus helpers to write on it.
 const D = '"Titan One", sans-serif', A = 'Andika, sans-serif';
-async function sheet(W, H, old = false) {
+async function sheet(W, H, style = '') {
   await Promise.all([document.fonts.load('40px "Titan One"'), document.fonts.load('30px Andika'), document.fonts.load('700 30px Andika')]);
   const c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d');
   const text = (s, x, y, font, color = '#16294A', align = 'left', max) => { g.font = font; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y, max); };
@@ -406,7 +444,8 @@ async function sheet(W, H, old = false) {
     for (const l of lines) { text(l.trim(), x, y, font, color, align, width); y += lead; }
     return y;
   };
-  if (old) { // aged paper for wanted posters
+  if (style === 'blank') return { c, g, text, picture, wrap, W, H };
+  if (style === 'poster') { // aged paper
     g.fillStyle = '#6B4526'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#EAD3A0'; g.fillRect(36, 36, W - 72, H - 72);
     g.strokeStyle = '#3B2415'; g.lineWidth = 5; g.strokeRect(66, 66, W - 132, H - 132);
@@ -437,7 +476,7 @@ async function certificate(back) {
 
 async function wantedPoster(eid) {
   const e = S.party.events[eid], b = boardStats(e.board);
-  const { c, g, text, picture, wrap, W, H } = await sheet(1080, 1350, true);
+  const { c, g, text, picture, wrap, W, H } = await sheet(1080, 1350, 'poster');
   const ink = '#3B2415', mid = W / 2;
   text('WANTED', mid, 235, `190px ${D}`, ink, 'center', 840);
   g.fillStyle = ink; g.fillRect(130, 268, W - 260, 8);
@@ -449,6 +488,70 @@ async function wantedPoster(eid) {
   const y = wrap(e.reason || 'Something we agreed not to discuss', mid, 955, 820, `700 50px ${A}`, { color: '#A3271B', align: 'center', lead: 58 });
   wrap(`Last seen near ${hideout(eid)}. May offer unsolicited advice. Approach with snacks.`, mid, Math.max(y, 1010) + 12, 780, `32px ${A}`, { color: ink, align: 'center' });
   text('REWARD: ½ STAR', mid, 1248, `66px ${D}`, ink, 'center');
+  return c;
+}
+
+const SERIF = 'Georgia, "Times New Roman", serif';
+async function gazettePage(words, photo) {
+  const { c, g, text, picture, wrap, W, H } = await sheet(1080, 1350, 'blank');
+  const ink = '#1C1A17', now = new Date(), b = S.party.boards[photo] && boardStats(photo);
+  g.fillStyle = '#F3EEE2'; g.fillRect(0, 0, W, H);
+  g.strokeStyle = ink; g.lineWidth = 3; g.strokeRect(36, 36, W - 72, H - 72);
+  const rule = (y, h = 3) => { g.fillStyle = ink; g.fillRect(70, y, W - 140, h); };
+  text(words.masthead, W / 2, 128, `700 76px ${SERIF}`, ink, 'center', 920);
+  rule(152, 6);
+  text(now.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), 72, 192, `24px ${SERIF}`, ink);
+  text('Price: one phone call home', W - 72, 192, `24px ${SERIF}`, ink, 'right');
+  rule(210);
+  const long = words.headline.length > 50;
+  const y = wrap(words.headline.toUpperCase(), W / 2, long ? 272 : 288, 930, `700 ${long ? 44 : 62}px ${SERIF}`, { color: ink, align: 'center', max: long ? 4 : 3, lead: long ? 50 : 68 }) - (long ? 18 : 30);
+  g.fillStyle = '#D9D2C1'; g.fillRect(70, y, 380, 380); g.lineWidth = 3; g.strokeRect(70, y, 380, 380);
+  if (b) { await picture([b.face, b.foil, b.mood], 90, y + 20, 340);
+    // Black and white by blending, because Safari has no canvas filters.
+    g.globalCompositeOperation = 'saturation'; g.fillStyle = '#808080'; g.fillRect(72, y + 2, 376, 376); g.globalCompositeOperation = 'source-over'; }
+  wrap(words.caption, 70, y + 412, 380, `italic 23px ${SERIF}`, { color: ink, lead: 29 });
+  // The biggest type that still fits, so short stories fill the column.
+  for (let size = 42; size >= 28; size--) {
+    g.font = `${size}px ${SERIF}`;
+    const lead = Math.round(size * 1.35), max = Math.floor((960 - y) / lead);
+    let lines = 1, line = '';
+    for (const w of words.story.split(/\s+/)) { if (line && g.measureText(line + w).width > 520) { lines++; line = ''; } line += w + ' '; }
+    if (lines <= max || size === 28) { wrap(words.story, 490, y + size - 4, 520, g.font, { color: ink, max, lead }); break; }
+  }
+  rule(1000);
+  const y2 = wrap(words.second, 70, 1050, 520, `700 38px ${SERIF}`, { color: ink, lead: 43 });
+  wrap(words.story2, 70, y2 + 2, 520, `27px ${SERIF}`, { color: ink, max: Math.floor((1300 - y2) / 36), lead: 36 });
+  g.fillStyle = ink; g.fillRect(620, 1020, 2, 270);
+  text('WEATHER', 650, 1048, `700 28px ${SERIF}`, ink); wrap(words.weather, 650, 1084, 360, `25px ${SERIF}`, { color: ink, max: 3, lead: 32 });
+  text('CLASSIFIEDS', 650, 1192, `700 28px ${SERIF}`, ink); wrap(words.ads, 650, 1228, 360, `25px ${SERIF}`, { color: ink, max: 3, lead: 32 });
+  return c;
+}
+
+async function tradingCard(bid, words) {
+  const ids = rows(S.party.boards).sort((a, b) => a.created - b.created).map(b => b.id), b = boardStats(bid), [hi, mid, lo] = FOILS[b.foil] || FOILS.gold;
+  const { c, g, text, picture, wrap, W, H } = await sheet(900, 1260, 'blank');
+  const ink = '#16294A', box = (x, y, w, h, r, fill, edge = 6) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = fill; g.fill(); if (edge) { g.strokeStyle = ink; g.lineWidth = edge; g.stroke(); } };
+  g.fillStyle = lo; g.fillRect(0, 0, W, H);
+  box(24, 24, W - 48, H - 48, 36, mid);
+  box(56, 56, W - 112, H - 112, 22, '#fff');
+  text(b.name, 88, 138, `66px ${D}`, ink, 'left', 500);
+  text(plural(b.score, 'star'), W - 88, 134, `44px ${D}`, b.score < 0 ? '#C92A1C' : ink, 'right', 210);
+  box(88, 165, W - 176, 430, 14, hi);
+  await picture([b.face, b.foil, b.mood, holidayHat()], W / 2 - 200, 178, 400);
+  const got = badges(b.events).filter(x => x.earned).map(x => x.emoji);
+  text(got.join(' '), W - 110, 575, `40px ${A}`, ink, 'right', 640);
+  text(words.nick, W / 2, 655, `38px ${D}`, ink, 'center', 720);
+  for (let i = 0; i < 4; i++) {
+    const y = 716 + i * 66, n = Math.max(0, Math.min(99, parseInt(words[`v${i}`], 10) || 0));
+    text(words[`l${i}`], 88, y, `700 32px ${A}`, ink, 'left', 250);
+    box(350, y - 27, 360, 32, 16, '#EAF1F9', 3);
+    if (n) box(350, y - 27, Math.max(32, 360 * n / 99), 32, 16, mid, 3);
+    text(String(n), W - 88, y + 2, `40px ${D}`, ink, 'right');
+  }
+  box(88, 965, W - 176, 172, 14, '#EAF1F9', 3);
+  wrap(words.power, 112, 1012, W - 224, `30px ${A}`, { color: ink, max: 3, lead: 42 });
+  text(`${S.party.meta.name}, no. ${ids.indexOf(bid) + 1} of ${ids.length}`, 88, 1180, `25px ${A}`, '#4A5D7E', 'left', 520);
+  text(`${new Date().getFullYear()} season`, W - 88, 1180, `25px ${A}`, '#4A5D7E', 'right');
   return c;
 }
 
@@ -487,7 +590,8 @@ async function imageDialog(title, filename, paintIt, extra = '') {
   let file, url, turn = 0;
   const draw = async (...args) => {
     const mine = ++turn, canvas = await paintIt(...args);
-    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    // Not toBlob(): Chrome can hold that back for several seconds on a busy page.
+    const blob = new Blob([Uint8Array.from(atob(canvas.toDataURL('image/png').split(',')[1]), c => c.charCodeAt(0))], { type: 'image/png' });
     if (mine !== turn) return; // a newer edit is already on its way
     if (url) URL.revokeObjectURL(url);
     file = new File([blob], filename, { type: 'image/png' }); url = URL.createObjectURL(blob);
@@ -500,6 +604,30 @@ async function imageDialog(title, filename, paintIt, extra = '') {
   if (can) $('#send-card').onclick = () => navigator.share({ files: [file] }).catch(() => {});
   dlg.addEventListener('close', () => { turn++; URL.revokeObjectURL(url); }, { once: true });
   return draw;
+}
+
+// An image dialog with an owners-only form. `save` keeps the wording for the whole party.
+async function editableImage(title, filename, paintIt, start, fresh, fields, save) {
+  const input = ([key, label, max, help]) => help === undefined
+    ? `<div><label for="w-${key}">${label}</label><input id="w-${key}" data-word="${key}" maxlength="${max}" value="${esc(start[key])}" autocomplete="off"></div>`
+    : `<div><label for="w-${key}">${label}</label><textarea id="w-${key}" data-word="${key}" rows="5" maxlength="${max}">${esc(start[key])}</textarea>${help ? `<p class="hint">${help}</p>` : ''}</div>`;
+  const draw = await imageDialog(title, filename, (words = start) => paintIt(words), S.owner ? `<details><summary>Edit this</summary><div class="stack" id="words">${fields.map(input).join('')}
+    ${save ? '' : '<p class="hint">Edits only change this image. Save or send it before you close.</p>'}
+    <p class="err" role="alert"></p><div class="row">${save ? '<button type="button" class="gold" id="words-save">Save for everyone</button>' : ''}<button type="button" id="card-reset">${save ? 'Back to the original' : 'Undo all edits'}</button></div></div></details>` : '');
+  const box = $('#words'); if (!box) return;
+  const inputs = [...box.querySelectorAll('[data-word]')], read = () => Object.fromEntries(inputs.map(f => [f.dataset.word, f.value.trim()]));
+  const redraw = () => draw(read()).catch(failed);
+  let timer;
+  box.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(redraw, 200); if (save) $('#words-save').textContent = 'Save for everyone'; });
+  dlg.addEventListener('close', () => clearTimeout(timer), { once: true });
+  $('#card-reset').onclick = () => { inputs.forEach(f => f.value = fresh[f.dataset.word]); redraw(); };
+  if (save) $('#words-save').onclick = async e => {
+    const button = e.currentTarget, err = $('.err', box);
+    button.disabled = true; err.textContent = '';
+    try { await newRules(save(read())); button.textContent = 'Saved for everyone'; }
+    catch (x) { err.textContent = x instanceof Say ? x.message : 'That didn’t save. Check your connection and try again.'; }
+    button.disabled = false;
+  };
 }
 
 // What the card says before anyone edits it.
@@ -515,7 +643,7 @@ async function reportCard({ b, good, bad }, { grade, title, comments, signed }) 
   const { c, g, text, picture, wrap, W } = await sheet(1080, 1350);
   text('REPORT CARD', W / 2, 160, `76px ${D}`, '#16294A', 'center');
   text(`${S.party.meta.name}, last 30 days`, W / 2, 212, `32px ${A}`, '#4A5D7E', 'center', 860);
-  await picture([b.face, b.foil, b.mood], 100, 250, 270);
+  await picture([b.face, b.foil, b.mood, holidayHat()], 100, 250, 270);
   text(b.name, 400, 370, `76px ${D}`, '#16294A', 'left', 560);
   text(title, 400, 430, `36px ${A}`, '#4A5D7E', 'left', 560);
   g.strokeStyle = '#CFE0F2'; g.lineWidth = 3;
@@ -575,7 +703,8 @@ const denied = e => /permission/i.test(e?.message || e?.code || '');
 class Say extends Error {} // a message meant for the person using the app
 const newRules = job => job.catch(e => { throw denied(e) ? new Say('Firebase refused this. Publish the newest database.rules.json in the Rules tab, then try again.') : e; });
 const failed = e => toast(e instanceof Say ? e.message : denied(e) ? 'That was refused. The owner key may have changed; reload the page.' : 'That didn’t save. Check your connection and try again.');
-const addEvent = (id, e) => store.set(P(`events/${id}`), { at: store.now(), ...e });
+const times = () => S.party.double?.date === today() ? 2 : 1;
+const addEvent = (id, e) => store.set(P(`events/${id}`), { at: store.now(), ...e, ...(times() === 2 && ['star', 'super', 'strike'].includes(e.type) && { value: e.value * 2, double: true }) });
 
 async function sendTip(tip, name) {
   const used = S.inbox[store.uid] || {};
@@ -587,10 +716,11 @@ async function sendTip(tip, name) {
 async function payBounty(id, board, eventId, by) {
   const x = S.party.bounties?.[id]; if (!x) return;
   const claims = Object.entries(S.inbox).flatMap(([uid, slots]) => Object.entries(slots || {}).filter(([, t]) => t?.event === id).map(([slot]) => `inbox/${S.pid}/${uid}/${slot}`));
+  const paid = x.value * times();
   await addEvent(eventId, { board, type: 'star', value: x.value, reason: `Bounty: ${x.text}`, ...(by && { by }) });
   await store.set(P(`bounties/${id}`), null);
   await Promise.all(claims.map(path => store.set(path, null)));
-  toast(`${S.party.boards[board].name} collects ${plural(x.value, 'star')}`);
+  toast(`${S.party.boards[board].name} collects ${plural(paid, 'star')}`);
 }
 const myName = d => { const n = d.from?.trim() || S.members[store.uid]?.name || me.name; if (d.from) { me.name = n; saveMe(); } return n; };
 
@@ -646,6 +776,12 @@ const forms = {
     const text = d.text.trim(); if (!text) throw new Say('Describe the challenge first.');
     await newRules(store.set(P(`bounties/${newId()}`), { text, value: +d.value, at: store.now() }));
     dlg.close(); toast('Bounty posted');
+  },
+  async double(d) {
+    if (d.date < today()) throw new Say('Pick today or a later day.');
+    const label = d.label.trim();
+    await newRules(store.set(P('double'), { date: d.date, ...(label && { label }) }));
+    dlg.close(); toast('Double star day saved');
   },
   async squares(d) {
     const list = Array.from({ length: 16 }, (_, i) => d[`s${i}`].trim());
@@ -718,6 +854,7 @@ const acts = {
   add: () => boardDialog(),
   edit: d => boardDialog(d.b),
   settings: settingsDialog,
+  mute() { me.mute = !me.mute; saveMe(); render(); if (!me.mute) play('star'); },
   people() {
     const list = rows(S.members).sort((a, b) => a.at - b.at);
     open(`<div class="stack"><h2>People at the party</h2><ul>${list.map(p => `<li class="item"><div><strong>${esc(p.name)}</strong><small>Joined ${ago(p.at)}</small></div>${p.id === store.uid ? '<span class="hint">You, on this device</span>' : `<button data-act="person-drop" data-u="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">Remove</button>`}</li>`).join('')}</ul>
@@ -769,7 +906,7 @@ const acts = {
   toss: d => store.set(`inbox/${S.pid}/${d.t}`, null),
   'remove-board': d => confirmDialog(`Remove ${esc(S.party.boards[d.b].name)}?`, 'Their stars and whole record go too. This can’t be undone.', 'Remove', 'remove-board-yes', `data-b="${esc(d.b)}"`),
   async 'remove-board-yes'(d) {
-    const patch = { [`boards/${d.b}`]: null };
+    const patch = { [`boards/${d.b}`]: null, [`cards/${d.b}`]: null };
     rows(S.party.events).filter(e => e.board === d.b).forEach(e => patch[`events/${e.id}`] = null);
     dlg.close();
     await store.update(`parties/${S.pid}`, patch);
@@ -779,6 +916,7 @@ const acts = {
     const { pid } = S;
     await store.set(`inbox/${pid}`, null);
     await store.set(`reactions/${pid}`, null).catch(() => {}); // refused if the newest rules aren't published
+    await store.set(`predictions/${pid}`, null).catch(() => {});
     await store.set(`members/${pid}`, null);
     await store.set(`parties/${pid}`, null);
     delete me.parties[pid]; saveMe(); location.hash = '#/';
@@ -801,20 +939,38 @@ const acts = {
   },
   async report(d) {
     const facts = cardFacts(d.b), start = facts.words;
-    const field = (key, label, max) => `<div><label for="w-${key}">${label}</label><input id="w-${key}" data-word="${key}" maxlength="${max}" value="${esc(start[key])}" autocomplete="off"></div>`;
-    const draw = await imageDialog(`${facts.b.name}’s report card`, 'report-card.png', (words = start) => reportCard(facts, words), S.owner ? `<details><summary>Edit this card</summary><div class="stack" id="words">
-        ${field('grade', 'Grade', 3)}${field('title', 'Under their name', 40)}
-        <div><label for="w-comments">Teacher’s comments</label><textarea id="w-comments" data-word="comments" rows="5" maxlength="400" aria-describedby="w-help">${esc(start.comments)}</textarea><p class="hint" id="w-help">One per line. Start a line with − to make it red.</p></div>
-        ${field('signed', 'Sign-off', 50)}
-        <p class="hint">Edits only change this image. Save or send it before you close.</p><button type="button" id="card-reset">Undo all edits</button></div></details>` : '');
-    const words = $('#words'); if (!words) return;
-    const fields = [...words.querySelectorAll('[data-word]')];
-    const redraw = () => draw(Object.fromEntries(fields.map(f => [f.dataset.word, f.value.trim()]))).catch(failed);
-    let timer;
-    words.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(redraw, 200); });
-    dlg.addEventListener('close', () => clearTimeout(timer), { once: true });
-    $('#card-reset').onclick = () => { fields.forEach(f => f.value = start[f.dataset.word]); redraw(); };
+    await editableImage(`${facts.b.name}’s report card`, 'report-card.png', words => reportCard(facts, words), start, start, [
+      ['grade', 'Grade', 3], ['title', 'Under their name', 40], ['comments', 'Teacher’s comments', 400, 'One per line. Start a line with − to make it red.'], ['signed', 'Sign-off', 50]]);
   },
+  async gazette() {
+    const boards = Object.keys(S.party.boards).map(boardStats), news = gazette(boards, S.party.meta.name), saved = S.party.gazette;
+    const current = saved && saved.at > Date.now() - 7 * DAY && saved; // an edited edition stays up for a week
+    const photo = current ? current.photo : news.photo;
+    await editableImage('The Gazette', 'gazette.png', words => gazettePage(words, photo), { ...news.words, ...current?.words }, news.words, [
+      ['masthead', 'Newspaper name', 50], ['headline', 'Headline', 110], ['caption', 'Photo caption', 90], ['story', 'Main story', 330, ''], ['second', 'Second headline', 70], ['story2', 'Second story', 180, ''], ['weather', 'Weather', 80], ['ads', 'Classifieds', 90]],
+    words => store.set(P('gazette'), { at: store.now(), photo, words }));
+  },
+  async card(d) {
+    const fresh = cardWords(d.b), start = { ...fresh, ...S.party.cards?.[d.b] };
+    await editableImage(`${S.party.boards[d.b].name}’s trading card`, 'trading-card.png', words => tradingCard(d.b, words), start, fresh, [
+      ['nick', 'Nickname', 40], ...[0, 1, 2, 3].flatMap(i => [[`l${i}`, `Stat ${i + 1}`, 16], [`v${i}`, `Stat ${i + 1} score, 0 to 99`, 2]]), ['power', 'Special move', 120, '']],
+    words => store.set(P(`cards/${d.b}`), words));
+  },
+  async guess(d) {
+    const mine = Object.values(S.guesses?.[store.uid] || {}).sort((a, b) => b.at - a.at)[0];
+    if (mine?.board === d.b && document.getElementById(`g-${d.b}`)?.getAttribute('aria-pressed') === 'true') return;
+    await store.set(`predictions/${S.pid}/${store.uid}/${newId()}`, { board: d.b, at: store.now() });
+  },
+  double() {
+    const cur = S.party.double?.date >= today() ? S.party.double : null;
+    open(`<form data-form="double"><h2>Double star day</h2><p>Every star added or removed that day counts twice.</p>
+      <div><label for="f-date">Day</label><input id="f-date" name="date" type="date" required min="${today()}" value="${esc(cur?.date || today())}"></div>
+      <div><label for="f-occasion">Occasion <span class="hint">(optional)</span></label><input id="f-occasion" name="label" maxlength="30" value="${esc(cur?.label)}" autocomplete="off">
+      <div class="chips">${nextHolidays().map(h => `<button type="button" data-act="holiday" data-date="${h.date}" data-name="${h.name}">${h.name}</button>`).join('')}</div></div>
+      ${buttons('Save the day')}${cur ? '<button type="button" class="link danger" data-act="double-off">Cancel this double star day</button>' : ''}</form>`);
+  },
+  holiday: d => { $('#f-date').value = d.date; $('#f-occasion').value = d.name; },
+  async 'double-off'() { dlg.close(); await store.set(P('double'), null); toast('Double star day canceled'); },
   certificate: d => imageDialog('Parent of the Month', 'parent-of-the-month.png', () => certificate(+d.back)),
   recap: () => imageDialog(`${recapYear()} in review`, 'year-in-review.png', yearCard),
   wheel(d) {

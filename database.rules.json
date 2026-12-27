@@ -51,6 +51,22 @@
             "$other": { ".validate": false }
           }
         },
+        "double": {
+          ".validate": "newData.hasChild('date')",
+          "date": { ".validate": "newData.isString() && newData.val().matches(/^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$/)" },
+          "label": { ".validate": "newData.isString() && newData.val().length <= 30" },
+          "$other": { ".validate": false }
+        },
+        "gazette": {
+          ".validate": "newData.hasChildren(['at', 'words'])",
+          "at": { ".validate": "newData.isNumber()" },
+          "photo": { ".validate": "newData.isString() && newData.val().length <= 20" },
+          "words": { "$word": { ".validate": "$word.length <= 12 && newData.isString() && newData.val().length <= 330" } },
+          "$other": { ".validate": false }
+        },
+        "cards": {
+          "$bid": { "$word": { ".validate": "$word.length <= 12 && newData.isString() && newData.val().length <= 120" } }
+        },
         "bingo": {
           ".validate": "newData.hasChild('squares')",
           "squares": { "$i": { ".validate": "$i.matches(/^([0-9]|1[0-5])$/) && newData.isString() && newData.val().length <= 60" } },
@@ -70,8 +86,9 @@
             ".validate": "newData.hasChildren(['board', 'type', 'value', 'at']) && newData.parent().parent().child('boards/' + newData.child('board').val()).exists()",
             "board": { ".validate": "newData.isString()" },
             "type": { ".validate": "newData.val() === 'star' || newData.val() === 'super' || newData.val() === 'strike' || newData.val() === 'overturned' || newData.val() === 'reward'" },
-            "value": { ".validate": "newData.isNumber() && newData.val() >= -50 && newData.val() <= 3" },
+            "value": { ".validate": "newData.isNumber() && newData.val() >= -50 && newData.val() <= 6" },
             "reason": { ".validate": "newData.isString() && newData.val().length <= 140" },
+            "double": { ".validate": "newData.val() === true" },
             "by": { ".validate": "newData.isString() && newData.val().length <= 24" },
             "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
             "$other": { ".validate": false }
@@ -91,6 +108,22 @@
           "name": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
           "at": { ".validate": "newData.isNumber()" },
           "$other": { ".validate": false }
+        }
+      }
+    },
+
+    "predictions": {
+      "$pid": {
+        ".read": "auth != null",
+        ".write": "auth != null && !newData.exists() && root.child('secrets/' + $pid).exists() && root.child('admins/' + $pid + '/' + auth.uid).val() === root.child('secrets/' + $pid).val()",
+        "$uid": {
+          "$guess": {
+            ".write": "auth != null && auth.uid === $uid && !data.exists() && root.child('members/' + $pid + '/' + $uid).exists()",
+            ".validate": "$guess.length <= 20 && newData.hasChildren(['board', 'at']) && root.child('parties/' + $pid + '/boards/' + newData.child('board').val()).exists()",
+            "board": { ".validate": "newData.isString()" },
+            "at": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
         }
       }
     },

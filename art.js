@@ -73,11 +73,19 @@ export const FACES = {
 
 const crownPath = 'M35 13l-4-19 11 8 8-13 8 13 11-8-4 19z';
 const CROWN = `<path d="${crownPath}" fill="#FFC928" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/><circle cx="50" cy="7" r="2.6" fill="#D93A2B"/>`;
+const edge = `stroke="${INK}" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"`;
+// Holiday hats sit on the top point, where the crown goes.
+const HATS = {
+  santa: `<path d="M34 11Q38-14 58-15q12 1 14 13-9-5-10 0l4 13z" fill="#D93A2B" ${edge}/><rect x="30" y="8" width="40" height="8" rx="4" fill="#fff" ${edge}/><circle cx="73" cy="1" r="5" fill="#fff" ${edge}/>`,
+  party: `<path d="M50-16L64 13q-14 5-28 0z" fill="#7DB9FF" ${edge}/><path d="M45-5l12 5M41 3l19 8" stroke="#D93A2B" stroke-width="3.4" stroke-linecap="round"/><circle cx="50" cy="-15" r="4.5" fill="#FFC928" ${edge}/>`,
+  bunny: `<path d="M44 13Q30-8 37-16q9 0 11 28zM56 13Q70-8 63-16q-9 0-11 28z" fill="#fff" ${edge}/><path d="M44 6Q37-6 39-11M56 6Q63-6 61-11" stroke="#FF9EC4" stroke-width="3" fill="none" stroke-linecap="round"/>`,
+  witch: `<path d="M38 10L49-17l12 27z" fill="#4B3A78" ${edge}/><path d="M39 7l1.500-4h19l2 4z" fill="#F58A1F"/><ellipse cx="50" cy="11" rx="24" ry="4.500" fill="#4B3A78" ${edge}/>`,
+};
 export const mascot = (face, foil, mood = face === 'specs' ? 'meh' : 'happy', crown = false) =>
-  `<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">${star(foil)}${(PARTS[face] || PARTS.plain)(mood)}${crown ? CROWN : ''}</svg>`;
+  `<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">${star(foil)}${(PARTS[face] || PARTS.plain)(mood)}${crown === true ? CROWN : HATS[crown] || ''}</svg>`;
 
 export const mascotFile = (...look) =>
-  mascot(...look).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" ').replace('0 0 100 100', '-6 -13 112 112');
+  mascot(...look).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" ').replace('0 0 100 100', '-10 -21 120 120');
 
 // Shared shapes, defined once and stamped with <use>.
 export const SPRITES = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>

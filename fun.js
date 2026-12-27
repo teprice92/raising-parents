@@ -41,7 +41,7 @@ export function badges(events) {
     prize: log.some(e => e.type === 'reward' && e.value < 0),
     lawyer: log.some(e => e.type === 'overturned'),
     super: log.some(e => e.type === 'super'),
-    halves: log.filter(e => e.type === 'star' && e.value === 0.5).length >= 3,
+    halves: log.filter(e => e.type === 'star' && (e.double ? e.value / 2 : e.value) === 0.5).length >= 3,
     regular: starts.length >= 3,
   };
   return BADGES.map(b => ({ ...b, earned: earned[b.id] }));
