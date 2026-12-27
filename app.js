@@ -3,7 +3,7 @@ import { mascot, mascotFile, moodFor, icon, FACES, FOILS, SPRITES } from './art.
 import { badges, groundings, standings, monthSpan, recap, recapYear, isSentence, SENTENCES, REACTIONS } from './fun.js';
 import { horoscope, excuse, hideout, newSquares, bingoLines, tape } from './play.js';
 import { today, readDay, holidayHat, nextHolidays, gazette, cardWords, predictionScores } from './press.js';
-import { THEMES, themeNow, wear, pic } from './themes.js';
+import { THEMES, themeNow, wear, pic, scenePic } from './themes.js';
 import { play } from './sound.js';
 import { VERSION, UPDATED } from './version.js';
 
@@ -227,7 +227,7 @@ function render() {
   const people = rows(S.members).sort((a, b) => a.at - b.at);
   const header = `${practiceNote()}<header class="top">
     <a class="crumb" href="${inside ? `#/p/${S.pid}` : '#/'}">← ${inside ? esc(meta.name) : 'All parties'}</a>
-    ${inside ? '' : `<h1>${esc(meta.name)}</h1>
+    ${inside ? '' : `<h1>${esc(meta.name)}</h1>${themeNow().slogan ? `<p class="slogan">${themeNow().slogan}</p>` : ''}
     <div class="row">${S.owner ? '<span class="badge">Owner</span>' : ''}
       ${S.owner ? '' : '<button class="gold" id="b-key" data-act="unlock">Become an owner</button>'}<button id="b-share" data-act="share">Invite people</button>
       ${S.owner ? '<button id="b-add" data-act="add">Add a parent</button><button id="b-set" data-act="settings">Settings</button>' : ''}</div>
@@ -319,6 +319,7 @@ function bingoPage() {
     ${S.owner ? '<div class="row"><button id="sq-edit" data-act="squares">Edit squares</button><button id="deal" data-act="redeal">Deal a new card</button></div>' : ''}</section>`;
 }
 const names = list => list.map(w => esc(w.board.name)).join(' and ');
+const honor = () => themeNow().honor || 'Parent of the Month';
 function honors(stats) {
   const line = (back, text) => {
     const { winners } = standings(stats, ...span(back)), m = monthSpan(back);
@@ -326,9 +327,9 @@ function honors(stats) {
       <button id="cert-${back}" data-act="certificate" data-back="${back}">Certificate</button></li>` : '';
   };
   const year = recapYear(), hasYear = year && recap(stats, year).entries;
-  const rows = line(1, (m, who) => `Parent of the Month for ${m.name}: ${who}`) + line(0, (m, who) => `${who} ${who.includes(' and ') ? 'lead' : 'leads'} ${m.name} so far`)
+  const rows = line(1, (m, who) => `${honor()} for ${m.name}: ${who}`) + line(0, (m, who) => `${who} ${who.includes(' and ') ? 'lead' : 'leads'} ${m.name} so far`)
     + (hasYear ? `<li class="item">${pic('year')}<div><strong>${year} in review</strong><small>Best moments, worst offenses</small></div><button id="recap" data-act="recap">See it</button></li>` : '');
-  return rows ? `<section class="paper inbox"><h2>Parent of the Month</h2><ul>${rows}</ul></section>` : '';
+  return rows ? `<section class="paper inbox"><h2>${honor()}</h2><ul>${rows}</ul></section>` : '';
 }
 const medals = b => { const got = badges(b.events).filter(x => x.earned); return got.length ? `<p class="medals" role="img" aria-label="Badges: ${got.map(x => x.name).join(', ')}">${got.map(x => `<span title="${x.name}">${x.emoji}</span>`).join('')}</p>` : ''; };
 function badgeCase(b) {
@@ -515,7 +516,7 @@ async function certificate(back) {
   const m = monthSpan(back), { winners } = standings(Object.keys(S.party.boards).map(boardStats), m.from, m.to);
   const { c, g, text, picture, wrap, W, H } = await sheet(1350, 1080);
   g.strokeStyle = '#F5B70A'; g.lineWidth = 8; g.strokeRect(92, 92, W - 184, H - 184);
-  text('PARENT OF THE MONTH', W / 2, 205, `80px ${D}`, undefined, 'center', 1100);
+  text(honor().toUpperCase(), W / 2, 205, `80px ${D}`, undefined, 'center', 1100);
   text(`${m.name} ${m.year}${back ? '' : ', so far'}`, W / 2, 262, `38px ${A}`, '#4A5D7E', 'center');
   const shown = winners.slice(0, 3), size = shown.length > 1 ? 270 : 330;
   for (const [i, w] of shown.entries()) await picture([w.board.face, w.board.foil, 'joy', true, w.board.photo], W / 2 - size / 2 + (i - (shown.length - 1) / 2) * (size + 40), 285, size);
@@ -986,7 +987,7 @@ const acts = {
   settings: settingsDialog,
   theme() {
     const party = S.pid && S.party, on = me.theme || (party ? '' : 'classroom');
-    const tile = (id, label, src) => `<label><input type="radio" name="theme" value="${id}" ${id === on ? 'checked' : ''}><img src="images/${src}-small.webp" alt="" width="280" height="120">${label}</label>`;
+    const tile = (id, label, src) => `<label><input type="radio" name="theme" value="${id}" ${id === on ? 'checked' : ''}><img src="${scenePic(src, '-small')}" alt="" width="280" height="120">${label}</label>`;
     const shown = THEMES[party?.theme] ? party.theme : 'classroom';
     open(`<form data-form="theme"><h2>Pick a theme</h2><div class="picks looks">
       ${party ? tile('', 'Same as the party', shown) : ''}${Object.entries(THEMES).map(([id, t]) => tile(id, t.name, id)).join('')}</div>
@@ -1120,7 +1121,7 @@ const acts = {
   },
   holiday: d => { $('#f-date').value = d.date; $('#f-occasion').value = d.name; },
   async 'double-off'() { dlg.close(); await store.set(P('double'), null); toast('Double star day canceled'); },
-  certificate: d => imageDialog('Parent of the Month', 'parent-of-the-month.png', () => certificate(+d.back)),
+  certificate: d => imageDialog(honor(), 'parent-of-the-month.png', () => certificate(+d.back)),
   recap: () => imageDialog(`${recapYear()} in review`, 'year-in-review.png', yearCard),
   wheel(d) {
     onWheel = wheelList();
