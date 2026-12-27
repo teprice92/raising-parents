@@ -51,6 +51,7 @@
             "$other": { ".validate": false }
           }
         },
+        "theme": { ".validate": "newData.isString() && newData.val().matches(/^[a-z]{1,12}$/)" },
         "double": {
           ".validate": "newData.hasChild('date')",
           "date": { ".validate": "newData.isString() && newData.val().matches(/^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$/)" },

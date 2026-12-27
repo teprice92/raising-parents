@@ -3,6 +3,7 @@ import { mascot, mascotFile, moodFor, icon, FACES, FOILS, SPRITES } from './art.
 import { badges, groundings, standings, monthSpan, recap, recapYear, isSentence, SENTENCES, REACTIONS } from './fun.js';
 import { horoscope, excuse, hideout, newSquares, bingoLines, tape } from './play.js';
 import { today, readDay, holidayHat, nextHolidays, gazette, cardWords, predictionScores } from './press.js';
+import { THEMES, themeNow, wear, pic } from './themes.js';
 import { play } from './sound.js';
 import { VERSION, UPDATED } from './version.js';
 
@@ -165,9 +166,10 @@ const practiceNote = () => store.shared ? '' :
   '<p class="notice"><strong>Practice mode.</strong> Boards are saved in this browser only, so share links won’t work for anyone else yet. The README covers turning on sharing.</p>';
 
 function renderHome() {
+  wear(me.theme, true);
   const list = Object.entries(me.parties);
   paint(`${practiceNote()}
-  <header class="hero"><div><h1>Raising Parents</h1><p>Gold star charts for the people who raised you. They’re doing their best.</p></div>${mascot('specs', 'gold')}</header>
+  <header class="hero"><div><h1>Raising Parents</h1><p>Gold star charts for the people who raised you. They’re doing their best.</p></div></header>
   <div class="home">
     <section class="paper"><h2>Start a party</h2>
       <form data-form="create" class="stack">
@@ -182,19 +184,21 @@ function renderHome() {
         <div><label for="code">Party link or code</label><input id="code" name="code" required autocapitalize="none" autocomplete="off" spellcheck="false"></div>
         <p class="err" role="alert"></p><button>Go to party</button>
       </form></section>
-  </div>`);
+  </div><footer class="foot"><button class="link" id="b-theme" data-act="theme">Change theme</button></footer>`);
 }
 
 function render() {
   if (!S.pid || S.party === undefined) return;
   tagAddress();
   if (S.party === null) {
+    wear(me.theme, false);
     return paint(`<section class="paper empty">${mascot('shades', 'silver')}<h2>No party here</h2>
       <p>The link may be missing a letter, or the owner ended the party.</p><p><a class="btn" href="#/" style="margin-top:16px">Back to start</a></p></section>`, 'No party here');
   }
   const { meta } = S.party, boards = Object.keys(S.party.boards || {});
   if (S.bid && !S.party.boards?.[S.bid]) { location.hash = `#/p/${S.pid}`; return; }
   const joined = S.members[store.uid], inside = S.bid || S.view === 'bingo';
+  wear(me.theme || S.party.theme, !inside);
   const people = rows(S.members).sort((a, b) => a.at - b.at);
   const header = `${practiceNote()}<header class="top">
     <a class="crumb" href="${inside ? `#/p/${S.pid}` : '#/'}">← ${inside ? esc(meta.name) : 'All parties'}</a>
@@ -222,7 +226,7 @@ function render() {
         <p>${S.owner ? 'Add one and start handing out stars.' : 'The owner hasn’t added anyone yet.'}</p>
         ${S.owner ? '<button class="gold" id="b-add2" data-act="add">Add a parent</button>' : ''}</section>`) + (stats.length ? predictions(stats) + bounties() + games(stats) : '');
   }
-  const foot = `<footer class="foot">${S.owner ? '' : 'Only owners can give stars. <button class="link" id="b-key" data-act="unlock">Enter owner key</button>'}${window.isIOS && !installed && joined ? '<p>To keep this party on your home screen, tap Share, then Add to Home Screen.</p>' : ''}<p><button class="link" id="b-mute" data-act="mute" aria-pressed="${!me.mute}">Sound: ${me.mute ? 'off' : 'on'}</button></p></footer>`;
+  const foot = `<footer class="foot">${S.owner ? '' : 'Only owners can give stars. <button class="link" id="b-key" data-act="unlock">Enter owner key</button>'}${window.isIOS && !installed && joined ? '<p>To keep this party on your home screen, tap Share, then Add to Home Screen.</p>' : ''}<p><button class="link" id="b-theme" data-act="theme">Change theme</button> <button class="link" id="b-mute" data-act="mute" aria-pressed="${!me.mute}">Sound: ${me.mute ? 'off' : 'on'}</button></p></footer>`;
   // Don't yank a half-typed name away when someone else's update arrives.
   const typed = $('#hi')?.value;
   paint(header + body + foot, S.bid ? S.party.boards[S.bid].name : meta.name);
@@ -246,7 +250,7 @@ function predictions(stats) {
   const { people, rounds } = predictionScores(stats, S.guesses), here = people.filter(p => S.members[p.uid]);
   const mine = here.find(p => p.uid === store.uid)?.now, open = stats.filter(b => b.score >= 0), inNow = here.filter(p => p.now).length;
   const top = here.filter(p => p.right).sort((a, b) => b.right - a.right);
-  return `<section class="paper inbox below"><h2>Who gets grounded next?</h2>
+  return `<section class="paper inbox below"><h2>${pic('predict')} Who gets grounded next?</h2>
     ${!open.length ? '<p>Everyone is already grounded. Impressive.</p>' : !S.members[store.uid] ? '<p>Join the party to make a guess.</p>'
     : `<div class="row guesses">${open.map(b => `<button id="g-${esc(b.id)}" data-act="guess" data-b="${esc(b.id)}" aria-pressed="${mine === b.id}">${mascot(b.face, b.foil, b.mood)}${esc(b.name)}</button>`).join('')}</div>
       <p class="hint">${mine ? 'Guess locked in. You can change it until someone gets grounded.' : 'Pick one. Guesses reset each time someone gets grounded.'} ${inNow ? `${inNow} ${inNow === 1 ? 'guess' : 'guesses'} in.` : ''}</p>`}
@@ -255,16 +259,16 @@ function predictions(stats) {
 function bounties() {
   const list = rows(S.party.bounties).sort((a, b) => a.at - b.at), claimed = new Set(Object.values(S.inbox[store.uid] || {}).filter(t => t?.kind === 'bounty').map(t => t.event));
   if (!list.length && !S.owner) return '';
-  return `<section class="paper inbox below"><h2>Bounties</h2>${list.length ? `<ul>${list.map(x => `<li class="item">${icon('star')}<div><strong>${esc(x.text)}</strong><small>Worth ${plural(x.value, 'star')}</small></div>
+  return `<section class="paper inbox below"><h2>${pic('bounty')} Bounties</h2>${list.length ? `<ul>${list.map(x => `<li class="item">${icon('star')}<div><strong>${esc(x.text)}</strong><small>Worth ${plural(x.value, 'star')}</small></div>
     ${S.owner ? `<span class="row"><button id="bp-${esc(x.id)}" data-act="claim" data-x="${esc(x.id)}">Award</button><button class="link" id="bd-${esc(x.id)}" data-act="bounty-drop" data-x="${esc(x.id)}">Remove</button></span>`
     : claimed.has(x.id) ? '<span class="hint">Claim sent</span>' : S.party.meta.tips ? `<button id="bc-${esc(x.id)}" data-act="claim" data-x="${esc(x.id)}">Claim</button>` : ''}</li>`).join('')}</ul>` : '<p>Set a challenge and let them race for the stars.</p>'}
     ${S.owner ? '<button id="b-bounty" data-act="bounty" style="margin-top:12px">Post a bounty</button>' : ''}</section>`;
 }
 function games(stats) {
   return `<section class="paper inbox below"><h2>Games and gossip</h2><ul>
-    <li class="item"><div><strong>The Gazette</strong><small>This week’s news, printed and biased</small></div><button id="b-gazette" data-act="gazette">Read it</button></li>
-    ${stats.length > 1 ? '<li class="item"><div><strong>Head to head</strong><small>Two parents, one tale of the tape</small></div><button id="b-versus" data-act="versus">Compare</button></li>' : ''}
-    <li class="item"><div><strong>Parent Bingo</strong><small>One card for the whole party. Best at family gatherings.</small></div><a class="btn" href="#/p/${S.pid}/bingo">Play</a></li></ul></section>`;
+    <li class="item">${pic('gazette')}<div><strong>The Gazette</strong><small>This week’s news, printed and biased</small></div><button id="b-gazette" data-act="gazette">Read it</button></li>
+    ${stats.length > 1 ? `<li class="item">${pic('versus')}<div><strong>Head to head</strong><small>Two parents, one tale of the tape</small></div><button id="b-versus" data-act="versus">Compare</button></li>` : ''}
+    <li class="item">${pic('bingo')}<div><strong>Parent Bingo</strong><small>One card for the whole party. Best at family gatherings.</small></div><a class="btn" href="#/p/${S.pid}/bingo">Play</a></li></ul></section>`;
 }
 function bingoPage() {
   const card = S.party.bingo, lines = bingoLines(card), won = new Set(lines.flat());
@@ -280,12 +284,12 @@ const names = list => list.map(w => esc(w.board.name)).join(' and ');
 function honors(stats) {
   const line = (back, text) => {
     const { winners } = standings(stats, ...span(back)), m = monthSpan(back);
-    return winners.length ? `<li class="item">${icon('crown')}<div><strong>${text(m, names(winners))}</strong><small>${winners.length > 1 ? 'Tied, up' : 'Up'} ${plural(winners[0].net, 'star')} for the month</small></div>
+    return winners.length ? `<li class="item">${pic('trophy')}<div><strong>${text(m, names(winners))}</strong><small>${winners.length > 1 ? 'Tied, up' : 'Up'} ${plural(winners[0].net, 'star')} for the month</small></div>
       <button id="cert-${back}" data-act="certificate" data-back="${back}">Certificate</button></li>` : '';
   };
   const year = recapYear(), hasYear = year && recap(stats, year).entries;
   const rows = line(1, (m, who) => `Parent of the Month for ${m.name}: ${who}`) + line(0, (m, who) => `${who} ${who.includes(' and ') ? 'lead' : 'leads'} ${m.name} so far`)
-    + (hasYear ? `<li class="item">${icon('star')}<div><strong>${year} in review</strong><small>Best moments, worst offenses</small></div><button id="recap" data-act="recap">See it</button></li>` : '');
+    + (hasYear ? `<li class="item">${pic('year')}<div><strong>${year} in review</strong><small>Best moments, worst offenses</small></div><button id="recap" data-act="recap">See it</button></li>` : '');
   return rows ? `<section class="paper inbox"><h2>Parent of the Month</h2><ul>${rows}</ul></section>` : '';
 }
 const medals = b => { const got = badges(b.events).filter(x => x.earned); return got.length ? `<p class="medals" role="img" aria-label="Badges: ${got.map(x => x.name).join(', ')}">${got.map(x => `<span title="${x.name}">${x.emoji}</span>`).join('')}</p>` : ''; };
@@ -343,7 +347,7 @@ function inbox() {
   const tips = Object.entries(S.inbox).flatMap(([uid, slots]) => Object.entries(slots || {}).filter(([, t]) => t).map(([slot, t]) => ({ ...t, path: `${uid}/${slot}` })))
     .filter(t => S.party.boards?.[t.board] && (t.kind !== 'bounty' || S.party.bounties?.[t.event])).sort((a, b) => a.at - b.at);
   if (!tips.length) return '';
-  return `<section class="paper inbox"><h2>Tattle box</h2><ul>${tips.map(t => {
+  return `<section class="paper inbox"><h2>${pic('letter')} Tattle box</h2><ul>${tips.map(t => {
     const who = esc(S.party.boards[t.board].name), strike = S.party.events?.[t.event];
     const what = t.kind === 'appeal' ? `Appeal for ${who}${strike?.reason ? `: “${esc(strike.reason)}”` : ''}` : t.kind === 'bounty' ? `${who} claims a bounty: “${esc(S.party.bounties[t.event].text)}”` : t.kind === 'apology' ? `Letter of apology from ${who}` : t.kind === 'star' ? `Give ${who} a star` : `Take a star from ${who}`;
     return `<li class="item">${icon({ star: 'star', bounty: 'star', apology: 'half' }[t.kind] || 'gone')}<div><strong>${what}</strong><small>${esc(t.from)} says: ${t.text ? esc(t.text) : 'no comment'}</small></div>
@@ -451,8 +455,8 @@ async function sheet(W, H, style = '') {
     g.strokeStyle = '#3B2415'; g.lineWidth = 5; g.strokeRect(66, 66, W - 132, H - 132);
     return { c, g, text, picture, wrap, W, H };
   }
-  g.fillStyle = '#2A64A8'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#D93A2B';
+  g.fillStyle = themeNow().wall; g.fillRect(0, 0, W, H);
+  g.fillStyle = themeNow().trim;
   for (let x = 27; x < W + 27; x += 54) for (const y of [0, H]) { g.beginPath(); g.arc(x, y, 27, 0, 7); g.fill(); }
   g.fillStyle = '#fff'; g.fillRect(60, 60, W - 120, H - 120);
   return { c, g, text, picture, wrap, W, H };
@@ -777,6 +781,12 @@ const forms = {
     await newRules(store.set(P(`bounties/${newId()}`), { text, value: +d.value, at: store.now() }));
     dlg.close(); toast('Bounty posted');
   },
+  async theme(d) {
+    if (d.all && d.theme) { await newRules(store.set(P('theme'), d.theme)); me.theme = ''; }
+    else me.theme = d.theme;
+    saveMe(); dlg.close();
+    if (S.pid) render(); else renderHome();
+  },
   async double(d) {
     if (d.date < today()) throw new Say('Pick today or a later day.');
     const label = d.label.trim();
@@ -854,6 +864,15 @@ const acts = {
   add: () => boardDialog(),
   edit: d => boardDialog(d.b),
   settings: settingsDialog,
+  theme() {
+    const party = S.pid && S.party, on = me.theme || (party ? '' : 'classroom');
+    const tile = (id, label, src) => `<label><input type="radio" name="theme" value="${id}" ${id === on ? 'checked' : ''}><img src="images/${src}-small.webp" alt="" width="280" height="120">${label}</label>`;
+    const shown = THEMES[party?.theme] ? party.theme : 'classroom';
+    open(`<form data-form="theme"><h2>Pick a theme</h2><div class="picks looks">
+      ${party ? tile('', 'Same as the party', shown) : ''}${Object.entries(THEMES).map(([id, t]) => tile(id, t.name, id)).join('')}</div>
+      ${party && S.owner ? '<label class="check"><input type="checkbox" name="all"> Make this the theme for the whole party</label>' : ''}
+      <p class="hint">${party && S.owner ? 'Leave the box empty to change only this device.' : 'This only changes how it looks on this device.'}</p>${buttons('Use this theme')}</form>`);
+  },
   mute() { me.mute = !me.mute; saveMe(); render(); if (!me.mute) play('star'); },
   people() {
     const list = rows(S.members).sort((a, b) => a.at - b.at);
@@ -977,7 +996,7 @@ const acts = {
     onWheel = wheelList();
     const n = onWheel.length, step = 360 / n, colors = ['#FFC928', '#7DB9FF', '#FF9A8A', '#8FE09A'];
     const at = deg => { const a = (deg - 90) * Math.PI / 180; return `${(100 + 96 * Math.cos(a)).toFixed(2)} ${(100 + 96 * Math.sin(a)).toFixed(2)}`; };
-    open(`<div class="stack"><h2>Wheel of Consequences</h2><p>${esc(S.party.boards[d.b].name)} is grounded. One spin, no appeals.</p>
+    open(`<div class="stack"><h2>${pic('wheel')} Wheel of Consequences</h2><p>${esc(S.party.boards[d.b].name)} is grounded. One spin, no appeals.</p>
       <div class="wheel"><svg viewBox="0 0 200 200" aria-hidden="true"><g id="disc">${onWheel.map(([label], i) => `<path d="M100 100L${at((i - .5) * step)}A96 96 0 0 1 ${at((i + .5) * step)}Z" fill="${colors[i === n - 1 && n % 4 === 1 ? 1 : i % 4]}" stroke="#16294A" stroke-width="2"/>
         <text transform="rotate(${i * step - 90} 100 100)" x="180" y="104" text-anchor="end">${esc(label)}</text>`).join('')}<circle cx="100" cy="100" r="11" fill="#fff" stroke="#16294A" stroke-width="2"/></g><path d="M90 -7h20l-10 19z" fill="#C92A1C" stroke="#16294A" stroke-width="2" stroke-linejoin="round"/></svg></div>
       <p id="verdict" class="verdict" role="status"></p><div class="row end"><button id="wheel-edit" data-act="wheel-edit">Edit sentences</button><button data-act="close">Close</button><button class="gold" data-act="spin" data-b="${esc(d.b)}">Spin</button></div></div>`);
@@ -1020,7 +1039,7 @@ const acts = {
     ${S.owner ? '' : `<div><label for="f-reason">Proof <span class="hint">(optional)</span></label><input id="f-reason" name="reason" maxlength="140" autocomplete="off" placeholder="Ask anyone, they all saw it"></div>${nameField()}`}${buttons(S.owner ? 'Pay up' : 'Send claim')}</form>`),
   apologize(d) {
     const crimes = [...new Set(boardStats(d.b).events.filter(e => e.type === 'strike' && e.reason).map(e => e.reason))].slice(0, 5);
-    open(`<form data-form="apology" data-b="${esc(d.b)}"><h2>Letter of apology</h2><p>If an owner accepts it, ${esc(S.party.boards[d.b].name)} earns back half a star.</p>
+    open(`<form data-form="apology" data-b="${esc(d.b)}"><h2>${pic('letter')} Letter of apology</h2><p>If an owner accepts it, ${esc(S.party.boards[d.b].name)} earns back half a star.</p>
       <div><label for="f-crime">I am sorry about…</label><input id="f-crime" name="crime" maxlength="90" required autocomplete="off">${crimes.length ? `<div class="chips">${crimes.map(c => `<button type="button" data-act="chip" data-to="f-crime">${esc(c)}</button>`).join('')}</div>` : ''}</div>
       <div><label for="f-defense">In my defense… <span class="hint">(optional)</span></label><input id="f-defense" name="defense" maxlength="80" autocomplete="off"></div>
       <div><label for="f-vow">From now on I promise to…</label><input id="f-vow" name="vow" maxlength="75" required autocomplete="off"><div class="chips">${['ask before giving advice', 'text back in full sentences', 'leave the thermostat alone', 'hold the phone at arm’s length'].map(t => `<button type="button" data-act="chip" data-to="f-vow">${t}</button>`).join('')}</div></div>

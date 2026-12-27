@@ -19,6 +19,7 @@ Gold star charts for the people who raised you.
 - **Wanted posters.** Turn any removed star into a poster.
 - **Parent Bingo and Head to head.** One shared bingo card with squares owners can edit, and a stat-by-stat face-off.
 - **Horoscopes.** A new one for each parent every day, on their full record.
+- **Themes.** Six looks, each with its own scene. Everyone can pick one for their device, and owners can set the party's.
 - **The Gazette.** A front page written from the week's record. Owners can edit it for everyone.
 - **Trading cards.** One per parent, with stats owners can edit.
 - **Predictions.** Guess who gets grounded next. The app keeps score.
