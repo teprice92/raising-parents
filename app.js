@@ -1,5 +1,6 @@
 import { openStore } from './store.js';
 import { mascot, mascotFile, icon, FACES, FOILS, SPRITES } from './art.js';
+import { VERSION, UPDATED } from './version.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const app = $('#app'), dlg = $('#dlg');
@@ -541,6 +542,7 @@ dlg.addEventListener('change', e => {
 
 // ---- Go ----
 $('#sprites').innerHTML = SPRITES;
+$('#version').textContent = `Version ${VERSION}, updated ${UPDATED}`;
 try {
   store = await openStore();
   addEventListener('hashchange', route);

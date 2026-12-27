@@ -35,6 +35,7 @@ The config values are meant to be public, so committing them is fine.
 
 ## Good to know
 
+- **Version:** it's shown at the bottom of every screen. Bump it in `version.js` with each change you push. GitHub Pages can take a few minutes to serve an update.
 - **Lost owner key:** in the Firebase console, open Realtime Database and find `secrets/<party code>`. The party code is the last part of the party link.
 - **Leaked owner key:** Settings > Change key locks out everyone using the old one.
 - **Privacy:** anyone who has a party link can read that party's boards, so treat the link like a group chat invite.
