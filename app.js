@@ -47,6 +47,22 @@ const newId = () => pick('abcdefghjkmnpqrstuvwxyz23456789', 10);
 const newKey = () => 'STAR-' + pick('ABCDEFGHJKMNPQRSTUVWXYZ23456789', 16).match(/.{4}/g).join('-');
 const partyLink = pid => `${location.origin}${location.pathname}#/p/${pid}`;
 
+// The address on iPhones carries your name (#/p/code?name=Sam) for the home screen icon to save.
+// Only the installed app reads it: a link copied out of Safari must not sign someone in as you.
+const installed = navigator.standalone === true;
+function tagAddress() {
+  const [path, query] = location.hash.split('?');
+  const name = S.members[store.uid]?.name || me.name;
+  const want = window.isIOS && !installed && name ? path + '?name=' + encodeURIComponent(name) : path;
+  if (query !== undefined || want !== path) if (location.hash !== want) history.replaceState(null, '', want);
+}
+function readAddress() {
+  const [path, query] = location.hash.split('?');
+  const name = new URLSearchParams(query).get('name')?.trim().slice(0, 24);
+  if (installed && name && !me.name) { me.name = name; saveMe(); }
+  return path.split('/');
+}
+
 // ---- Live state for the party on screen ----
 let store, stops = [], stopInbox = () => {};
 let S = {};
@@ -70,7 +86,7 @@ function boardStats(bid) {
 async function route() {
   stops.forEach(f => f()); stops = []; stopInbox(); stopInbox = () => {};
   if (dlg.open) dlg.close();
-  const [, p, pid, , bid] = location.hash.split('/');
+  const [, p, pid, , bid] = readAddress();
   scrollTo(0, 0);
   if (p !== 'p' || !/^[a-z0-9]{10}$/.test(pid || '')) { S = {}; return renderHome(); }
   const mine = S = { pid, bid, owner: false, party: undefined, members: {}, inbox: {} };
@@ -153,6 +169,7 @@ function renderHome() {
 
 function render() {
   if (!S.pid || S.party === undefined) return;
+  tagAddress();
   if (S.party === null) {
     return paint(`<section class="paper empty">${mascot('shades', 'silver')}<h2>No party here</h2>
       <p>The link may be missing a letter, or the owner ended the party.</p><p><a class="btn" href="#/" style="margin-top:16px">Back to start</a></p></section>`, 'No party here');
@@ -183,7 +200,7 @@ function render() {
         <p>${S.owner ? 'Add one and start handing out stars.' : 'The owner hasn’t added anyone yet.'}</p>
         ${S.owner ? '<button class="gold" id="b-add2" data-act="add">Add a parent</button>' : ''}</section>`);
   }
-  const foot = `<footer class="foot">${S.owner ? '' : 'Only owners can give stars. <button class="link" id="b-key" data-act="unlock">Enter owner key</button>'}</footer>`;
+  const foot = `<footer class="foot">${S.owner ? '' : 'Only owners can give stars. <button class="link" id="b-key" data-act="unlock">Enter owner key</button>'}${window.isIOS && !installed && joined ? '<p>To keep this party on your home screen, tap Share, then Add to Home Screen.</p>' : ''}</footer>`;
   // Don't yank a half-typed name away when someone else's update arrives.
   const typed = $('#hi')?.value;
   paint(header + body + foot, S.bid ? S.party.boards[S.bid].name : meta.name);
@@ -410,7 +427,7 @@ const forms = {
     addEventListener('hashchange', () => keyDialog(key, 'Your party is ready'), { once: true });
   },
   async join(d) {
-    const id = d.code.trim().match(/(?:^|#\/p\/)([a-z0-9]{10})(?:\/|$)/i)?.[1].toLowerCase();
+    const id = d.code.trim().match(/(?:^|#\/p\/)([a-z0-9]{10})(?:[/?]|$)/i)?.[1].toLowerCase();
     if (!id) throw new Error('That doesn’t look like a party link. Codes are 10 letters and numbers.');
     location.hash = `#/p/${id}`;
   },
