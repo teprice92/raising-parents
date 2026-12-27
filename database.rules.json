@@ -72,6 +72,19 @@
       }
     },
 
+    "reactions": {
+      "$pid": {
+        ".read": "auth != null",
+        ".write": "auth != null && !newData.exists() && root.child('secrets/' + $pid).exists() && root.child('admins/' + $pid + '/' + auth.uid).val() === root.child('secrets/' + $pid).val()",
+        "$eid": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && (!newData.exists() || root.child('parties/' + $pid + '/events/' + $eid).exists())",
+            ".validate": "newData.isString() && newData.val().matches(/^(laugh|clap|heart|shock|eyeroll)$/)"
+          }
+        }
+      }
+    },
+
     "inbox": {
       "$pid": {
         ".read": "auth != null && root.child('secrets/' + $pid).exists() && root.child('admins/' + $pid + '/' + auth.uid).val() === root.child('secrets/' + $pid).val()",

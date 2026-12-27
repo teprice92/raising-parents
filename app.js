@@ -1,5 +1,6 @@
 import { openStore } from './store.js';
 import { mascot, mascotFile, moodFor, icon, FACES, FOILS, SPRITES } from './art.js';
+import { badges, groundings, standings, monthSpan, recap, recapYear, isSentence, SENTENCES, REACTIONS } from './fun.js';
 import { VERSION, UPDATED } from './version.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -25,7 +26,8 @@ const KINDS = {
   lessHalf: { label: 'Half star removed', pick: 'Half a star', value: -0.5, art: 'gone', type: 'strike' },
   less3: { label: 'Three stars removed', pick: 'Three stars', value: -3, art: 'gone', type: 'strike' },
   overturned: { label: 'Given back on appeal', value: 0, art: 'gone' },
-  reward: { label: 'Reward handed over', value: 0, art: 'gift' },
+  sentence: { label: 'Sentence', value: 0, art: 'gavel', type: 'reward' }, // a 'reward' worth 0, so the rules accept it
+  reward: { label: 'Reward handed over', art: 'gift' },
 };
 const kindOf = e => Object.entries(KINDS).find(([id, k]) => (k.type || id) === e.type && k.value === e.value)?.[1] || KINDS[e.type] || KINDS.star;
 // 1.5 -> 1½, -0.5 -> −½
@@ -73,13 +75,17 @@ function boardStats(bid) {
   const board = S.party.boards[bid];
   const events = rows(S.party.events).filter(e => e.board === bid).sort((a, b) => b.at - a.at);
   const score = events.reduce((n, e) => n + e.value, 0);
+  // Titles and moods follow each chart's own goal, so a 5-star chart can reach the top too.
+  const part = score / board.goal;
   const title = score < 0 ? 'Grounded'
     : !events.length ? 'New student'
     : score === 0 ? 'Back to square one'
-    : score < 5 ? 'Showing promise'
-    : score < 10 ? 'A pleasure to have in class'
-    : score < 20 ? 'Teacher’s pet' : 'Fridge material';
-  return { ...board, id: bid, events, score, title, mood: moodFor(score, board.goal) };
+    : part < .5 ? 'Showing promise'
+    : part < 1 ? 'A pleasure to have in class'
+    : part < 2 ? 'Teacher’s pet' : 'Fridge material';
+  const { since } = groundings(events);
+  const sentence = since !== null && events.find(e => isSentence(e) && e.at >= since);
+  return { ...board, id: bid, events, score, title, sentence, mood: moodFor(score, board.goal) };
 }
 
 // ---- Routing ----
@@ -89,7 +95,7 @@ async function route() {
   const [, p, pid, , bid] = readAddress();
   scrollTo(0, 0);
   if (p !== 'p' || !/^[a-z0-9]{10}$/.test(pid || '')) { S = {}; return renderHome(); }
-  const mine = S = { pid, bid, owner: false, party: undefined, members: {}, inbox: {} };
+  const mine = S = { pid, bid, owner: false, party: undefined, members: {}, inbox: {}, reactions: null };
   app.innerHTML = '<p class="loading">Finding the party…</p>';
   setTimeout(() => {
     if (S === mine && S.party === undefined && $('.loading')) $('.loading').textContent = 'Still looking. Check your internet connection.';
@@ -97,6 +103,8 @@ async function route() {
   const fail = () => { if (S === mine) app.innerHTML = '<p class="loading">This party would not open. Reload to try again.</p>'; };
   stops.push(store.watch(`parties/${pid}`, v => onParty(v), fail));
   stops.push(store.watch(`members/${pid}`, v => { S.members = v || {}; render(); }));
+  // Refused until the newest database rules are published; the app just hides reactions then.
+  stops.push(store.watch(`reactions/${pid}`, v => { S.reactions = v || {}; render(); }, () => {}));
   const key = me.parties[pid]?.key;
   if (key) {
     try { await claim(pid, key); } catch {
@@ -192,10 +200,13 @@ function render() {
   let body;
   if (S.bid) {
     const b = boardStats(S.bid);
-    body = `<div class="charts solo">${chart(b, true)}</div>${log(b)}`;
+    b.crown = standings(boards.map(boardStats), ...span()).winners.some(w => w.board.id === b.id);
+    body = `<div class="charts solo">${chart(b, true)}</div>${badgeCase(b)}${log(b)}`;
   } else {
     const stats = boards.map(boardStats).sort((a, b) => b.score - a.score || a.created - b.created);
-    body = inbox() + (stats.length ? `<div class="charts">${stats.map(b => chart(b)).join('')}</div>`
+    const crowned = new Set(standings(stats, ...span()).winners.map(w => w.board.id));
+    stats.forEach(b => b.crown = crowned.has(b.id));
+    body = inbox() + honors(stats) + (stats.length ? `<div class="charts">${stats.map(b => chart(b)).join('')}</div>`
       : `<section class="paper empty">${mascot('specs', 'gold')}<h2>No parents enrolled</h2>
         <p>${S.owner ? 'Add one and start handing out stars.' : 'The owner hasn’t added anyone yet.'}</p>
         ${S.owner ? '<button class="gold" id="b-add2" data-act="add">Add a parent</button>' : ''}</section>`);
@@ -207,23 +218,50 @@ function render() {
   if (typed && $('#hi')) $('#hi').value = typed;
 }
 
+const span = back => { const m = monthSpan(back); return [m.from, m.to]; };
+const names = list => list.map(w => esc(w.board.name)).join(' and ');
+function honors(stats) {
+  const line = (back, text) => {
+    const { winners } = standings(stats, ...span(back)), m = monthSpan(back);
+    return winners.length ? `<li class="item">${icon('crown')}<div><strong>${text(m, names(winners))}</strong><small>${winners.length > 1 ? 'Tied, up' : 'Up'} ${plural(winners[0].net, 'star')} for the month</small></div>
+      <button id="cert-${back}" data-act="certificate" data-back="${back}">Certificate</button></li>` : '';
+  };
+  const year = recapYear(), hasYear = year && recap(stats, year).entries;
+  const rows = line(1, (m, who) => `Parent of the Month for ${m.name}: ${who}`) + line(0, (m, who) => `${who} ${who.includes(' and ') ? 'lead' : 'leads'} ${m.name} so far`)
+    + (hasYear ? `<li class="item">${icon('star')}<div><strong>${year} in review</strong><small>Best moments, worst offenses</small></div><button id="recap" data-act="recap">See it</button></li>` : '');
+  return rows ? `<section class="paper inbox"><h2>Parent of the Month</h2><ul>${rows}</ul></section>` : '';
+}
+const medals = b => { const got = badges(b.events).filter(x => x.earned); return got.length ? `<p class="medals" role="img" aria-label="Badges: ${got.map(x => x.name).join(', ')}">${got.map(x => `<span title="${x.name}">${x.emoji}</span>`).join('')}</p>` : ''; };
+function badgeCase(b) {
+  const all = badges(b.events), got = all.filter(x => x.earned), todo = all.filter(x => !x.earned);
+  return `<section class="paper log"><h2>Badges</h2>${got.length ? `<ul>${got.map(x => `<li class="item"><span class="medal" aria-hidden="true">${x.emoji}</span><div><strong>${x.name}</strong><small>${x.how}</small></div></li>`).join('')}</ul>` : '<p>None yet.</p>'}
+    ${todo.length ? `<details><summary>${todo.length} still to earn</summary><ul>${todo.map(x => `<li class="item"><span class="medal off" aria-hidden="true">${x.emoji}</span><div><strong>${x.name}</strong><small>${x.how}</small></div></li>`).join('')}</ul></details>` : ''}</section>`;
+}
+function reactions(e) {
+  if (!S.reactions) return '';
+  const given = S.reactions[e.id] || {}, mine = given[store.uid];
+  const chips = Object.entries(REACTIONS).map(([k, emoji]) => [k, emoji, Object.values(given).filter(v => v === k).length]).filter(x => x[2])
+    .map(([k, emoji, n]) => `<button class="react" id="re-${esc(e.id)}-${k}" data-act="react" data-e="${esc(e.id)}" data-k="${k}" aria-pressed="${mine === k}" aria-label="${k}, ${n}">${emoji} ${n}</button>`).join('');
+  return `<span class="reacts">${chips}<button class="react" id="ra-${esc(e.id)}" data-act="react-pick" data-e="${esc(e.id)}">React</button></span>`;
+}
+
 function chart(b, solo) {
   const filled = Math.max(0, Math.min(b.score, b.goal)), fresh = S.fresh?.[b.id] || 0;
   const slots = Array.from({ length: b.goal }, (_, i) => i < filled
     ? `<li class="${i + 1 > filled - fresh ? 'new' : ''}"><svg class="on"><use href="#s-${filled - i < 1 ? 'half' : 'star'}"/></svg></li>`
     : '<li><svg><use href="#s-slot"/></svg></li>').join('');
-  const last = b.events[0], met = b.score >= b.goal, reward = b.reward ? esc(b.reward) : 'Bragging rights';
+  const last = b.events.find(e => e !== b.sentence), met = b.score >= b.goal, reward = b.reward ? esc(b.reward) : 'Bragging rights';
   const left = b.goal - b.score;
   return `<article class="paper chart" id="c-${esc(b.id)}">
-    <div class="who">${mascot(b.face, b.foil, b.mood)}<div><h2>${solo ? esc(b.name) : `<a href="#/p/${S.pid}/b/${esc(b.id)}">${esc(b.name)}</a>`}</h2><p>${b.title}</p></div>
+    <div class="who">${mascot(b.face, b.foil, b.mood, b.crown)}<div><h2>${solo ? esc(b.name) : `<a href="#/p/${S.pid}/b/${esc(b.id)}">${esc(b.name)}</a>`}</h2><p>${b.title}</p>${solo ? '' : medals(b)}</div>
       <p class="score">${fmt(b.score)}<small>${b.score && Math.abs(b.score) <= 1 ? 'star' : 'stars'}</small></p></div>
-    <ol class="grid" aria-hidden="true" style="--cols:${b.goal > 20 ? 10 : 5}">${slots}</ol>
-    <p class="goal ${met ? 'met' : ''}">${met ? `<strong>Earned:</strong> ${reward}` : `${plural(left, 'more star')} until: <strong>${reward}</strong>`}</p>${b.score < 0 ? '\n    <p class="stamp" aria-hidden="true">GROUNDED</p>' : ''}
+    <ol class="grid" aria-hidden="true" style="--cols:${b.goal > 20 ? 10 : b.goal <= 7 ? b.goal : 5}">${slots}</ol>
+    <p class="goal ${met ? 'met' : ''}">${met ? `<strong>Earned:</strong> ${reward}` : `${plural(left, 'more star')} until: <strong>${reward}</strong>`}</p>${b.score < 0 ? '\n    <p class="stamp" aria-hidden="true">GROUNDED</p>' : ''}${b.sentence ? `\n    <p class="sentence">${icon('gavel')} <strong>Sentence:</strong> ${esc(b.sentence.reason)}</p>` : ''}
     ${solo ? '' : `<p class="latest">${last ? `${icon(kindOf(last).art)} ${esc(last.reason || kindOf(last).label)} <span class="hint">${ago(last.at)}</span>` : '<span class="hint">Nothing on the record yet.</span>'}</p>`}
     <div class="acts">
       ${S.owner ? `<button class="gold" id="s-${esc(b.id)}" data-act="give" data-kind="star" data-b="${esc(b.id)}">${icon('star')} Add stars</button>
         <button id="x-${esc(b.id)}" data-act="give" data-kind="strike" data-b="${esc(b.id)}">${icon('gone')} Remove stars</button>
-        ${met ? `<button id="r-${esc(b.id)}" data-act="reward" data-b="${esc(b.id)}">${icon('gift')} Hand over reward</button>` : ''}`
+        ${met ? `<button id="r-${esc(b.id)}" data-act="reward" data-b="${esc(b.id)}">${icon('gift')} Hand over reward</button>` : ''}${b.score < 0 && !b.sentence ? `<button id="w-${esc(b.id)}" data-act="wheel" data-b="${esc(b.id)}">${icon('gavel')} Spin the wheel</button>` : ''}`
       : S.party.meta.tips ? `<button id="t-${esc(b.id)}" data-act="tip" data-b="${esc(b.id)}">Tattle</button>` : ''}
       ${solo ? `<button id="rc-${esc(b.id)}" data-act="report" data-b="${esc(b.id)}">Report card</button>${S.owner ? `<button id="e-${esc(b.id)}" data-act="edit" data-b="${esc(b.id)}">Edit</button>` : ''}`
       : `<a class="btn" href="#/p/${S.pid}/b/${esc(b.id)}">Full record</a>`}
@@ -235,7 +273,7 @@ function log(b) {
   return `<section class="paper log"><h2>Permanent record</h2>${b.events.length ? `<ul>${b.events.map(e => {
     const k = kindOf(e), tail = e.value ? (e.value > 0 ? '+' : '') + fmt(e.value) : '';
     return `<li class="item">${icon(k.art)}<div><strong class="${e.type === 'overturned' ? 'void' : ''}">${esc(e.reason || k.label)}</strong>
-      <small>${e.reason ? k.label + (tail ? `, ${tail}` : '') : tail} ${e.by ? `from ${esc(e.by)}` : ''} · <time datetime="${new Date(e.at).toISOString()}">${ago(e.at)}</time></small></div>
+      <small>${e.reason ? k.label + (tail ? `, ${tail}` : '') : tail} ${e.by ? `from ${esc(e.by)}` : ''} · <time datetime="${new Date(e.at).toISOString()}">${ago(e.at)}</time></small>${reactions(e)}</div>
       ${S.owner ? `<button class="link" id="d-${esc(e.id)}" data-act="erase" data-e="${esc(e.id)}">Erase</button>`
       : e.type === 'strike' && S.party.meta.tips ? (pending.has(e.id) ? '<span class="hint">Appeal filed</span>' : `<button class="link" id="a-${esc(e.id)}" data-act="appeal" data-e="${esc(e.id)}" data-b="${esc(b.id)}">Appeal</button>`) : ''}</li>`;
   }).join('')}</ul>` : '<p>Nothing on the record yet.</p>'}</section>`;
@@ -285,7 +323,7 @@ function boardDialog(bid) {
     <div><label for="f-name">Name</label><input id="f-name" name="name" maxlength="24" required value="${esc(b.name)}" placeholder="Dad" autocomplete="off"></div>
     <fieldset><legend>Look</legend><div class="picks" id="faces">${Object.entries(FACES).map(([k, v]) => `<label><input type="radio" name="face" value="${k}" ${k === b.face ? 'checked' : ''}>${mascot(k, b.foil)}${v}</label>`).join('')}</div></fieldset>
     <fieldset><legend>Foil</legend><div class="picks">${Object.keys(FOILS).map(k => `<label><input type="radio" name="foil" value="${k}" ${k === b.foil ? 'checked' : ''}>${mascot(' ', k)}${k[0].toUpperCase() + k.slice(1)}</label>`).join('')}</div></fieldset>
-    <div><label for="f-goal">Stars to earn a reward</label><select id="f-goal" name="goal">${[5, 10, 15, 20, 30, 50].map(n => `<option ${n === b.goal ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    <div><label for="f-goal">Stars to earn a reward</label><input id="f-goal" name="goal" type="number" inputmode="numeric" min="5" max="50" step="1" required value="${b.goal}"><p class="hint">Any number from 5 to 50.</p></div>
     <div><label for="f-reward">Reward <span class="hint">(optional)</span></label><input id="f-reward" name="reward" maxlength="60" value="${esc(b.reward)}" placeholder="One tech support call, no sighing" autocomplete="off"></div>
     ${buttons(bid ? 'Save' : 'Add to party')}${bid ? `<button type="button" class="link danger" data-act="remove-board" data-b="${esc(bid)}">Remove ${esc(b.name)} and their record</button>` : ''}</form>`);
 }
@@ -310,6 +348,103 @@ function keyDialog(key, title) {
 }
 
 // ---- Report card image ----
+// A blank page with the red trim, plus helpers to write on it.
+const D = '"Titan One", sans-serif', A = 'Andika, sans-serif';
+async function sheet(W, H) {
+  await Promise.all([document.fonts.load('40px "Titan One"'), document.fonts.load('30px Andika'), document.fonts.load('700 30px Andika')]);
+  const c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d');
+  const text = (s, x, y, font, color = '#16294A', align = 'left', max) => { g.font = font; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y, max); };
+  const picture = async (look, x, y, size) => {
+    const img = new Image();
+    img.src = 'data:image/svg+xml,' + encodeURIComponent(mascotFile(...look));
+    await img.decode();
+    g.drawImage(img, x, y, size, size);
+  };
+  // Writes up to `max` lines and returns the y for whatever comes next.
+  const wrap = (s, x, y, width, font, { color, align, max = 2, lead = 42 } = {}) => {
+    g.font = font;
+    const lines = [''];
+    for (const w of s.trim().split(/\s+/)) {
+      if (lines.at(-1) && g.measureText(lines.at(-1) + w).width > width) lines.push('');
+      lines[lines.length - 1] += w + ' ';
+    }
+    if (lines.length > max) { lines.length = max; lines[max - 1] = lines[max - 1].trim() + '…'; }
+    for (const l of lines) { text(l.trim(), x, y, font, color, align, width); y += lead; }
+    return y;
+  };
+  g.fillStyle = '#2A64A8'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#D93A2B';
+  for (let x = 27; x < W + 27; x += 54) for (const y of [0, H]) { g.beginPath(); g.arc(x, y, 27, 0, 7); g.fill(); }
+  g.fillStyle = '#fff'; g.fillRect(60, 60, W - 120, H - 120);
+  return { c, g, text, picture, wrap, W, H };
+}
+
+async function certificate(back) {
+  const m = monthSpan(back), { winners } = standings(Object.keys(S.party.boards).map(boardStats), m.from, m.to);
+  const { c, g, text, picture, wrap, W, H } = await sheet(1350, 1080);
+  g.strokeStyle = '#F5B70A'; g.lineWidth = 8; g.strokeRect(92, 92, W - 184, H - 184);
+  text('PARENT OF THE MONTH', W / 2, 205, `80px ${D}`, undefined, 'center', 1100);
+  text(`${m.name} ${m.year}${back ? '' : ', so far'}`, W / 2, 262, `38px ${A}`, '#4A5D7E', 'center');
+  const shown = winners.slice(0, 3), size = shown.length > 1 ? 270 : 330;
+  for (const [i, w] of shown.entries()) await picture([w.board.face, w.board.foil, 'joy', true], W / 2 - size / 2 + (i - (shown.length - 1) / 2) * (size + 40), 285, size);
+  text(winners.map(w => w.board.name).join(' & '), W / 2, 715, `92px ${D}`, undefined, 'center', 1080);
+  const w = winners[0], best = w.log.filter(e => e.reason && e.value > 0).sort((a, b) => b.value - a.value || b.at - a.at)[0];
+  text(winners.length > 1 ? `Tied, up ${plural(w.net, 'star')} each` : `${plural(w.earned, 'star')} earned, ${fmt(w.lost)} lost`, W / 2, 780, `40px ${A}`, undefined, 'center');
+  if (winners.length === 1 && best) wrap(`Honored for: ${best.reason}`, W / 2, 845, 1000, `34px ${A}`, { align: 'center', color: '#4A5D7E' });
+  text(`${S.party.meta.name}. Signed, your children`, W / 2, 955, `28px ${A}`, '#4A5D7E', 'center', 1000);
+  return c;
+}
+
+async function yearCard() {
+  const boards = Object.keys(S.party.boards).map(boardStats), y = recap(boards, recapYear());
+  const { c, g, text, picture, wrap, W } = await sheet(1080, 1350);
+  text(`${y.year} IN REVIEW`, W / 2, 165, `76px ${D}`, undefined, 'center', 860);
+  text(S.party.meta.name, W / 2, 215, `32px ${A}`, '#4A5D7E', 'center', 860);
+  let top = 300;
+  if (y.winners.length) {
+    const w = y.winners[0];
+    await picture([w.board.face, w.board.foil, 'joy', true], 105, 235, 230);
+    text(y.winners.length > 1 ? 'Parents of the Year' : 'Parent of the Year', 370, 325, `36px ${A}`, '#4A5D7E');
+    text(y.winners.map(w => w.board.name).join(' & '), 370, 402, `68px ${D}`, undefined, 'left', 590);
+    top = 540;
+  }
+  [['Stars earned', fmt(y.earned)], ['Stars lost', fmt(y.lost)], ['Groundings', String(y.grounded)]].forEach(([k, v], i) => {
+    const x = 240 + i * 300;
+    text(v, x, top + 30, `84px ${D}`, i ? '#C92A1C' : '#1F7A3A', 'center', 270); text(k, x, top + 80, `30px ${A}`, '#4A5D7E', 'center');
+  });
+  let line = top + 170;
+  for (const [head, e, note] of [['Best moment', y.best, y.best && `${y.best.who}, +${fmt(y.best.value)}`], ['Worst offense', y.worst, y.worst && `${y.worst.who}, ${fmt(y.worst.value)}`],
+    ['Most common complaint', y.common, y.common && `${y.common.n} times`]]) {
+    if (!e) continue;
+    g.fillStyle = '#CFE0F2'; g.fillRect(110, line - 52, W - 220, 3);
+    text(head, 110, line, `40px ${D}`);
+    text(note, W - 110, line, `28px ${A}`, '#4A5D7E', 'right', 380);
+    line = wrap(e.reason, 110, line + 50, 850, `34px ${A}`) + 58;
+  }
+  text('Signed, your children', W / 2, 1258, `28px ${A}`, '#4A5D7E', 'center');
+  return c;
+}
+
+// Shows a drawn image with save and send buttons. Returns a function that redraws it.
+async function imageDialog(title, filename, paintIt, extra = '') {
+  let file, url, turn = 0;
+  const draw = async (...args) => {
+    const mine = ++turn, canvas = await paintIt(...args);
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+    if (mine !== turn) return; // a newer edit is already on its way
+    if (url) URL.revokeObjectURL(url);
+    file = new File([blob], filename, { type: 'image/png' }); url = URL.createObjectURL(blob);
+    const img = $('#card-img'); if (img) { img.src = url; $('#card-save').href = url; }
+  };
+  await draw();
+  const can = navigator.canShare?.({ files: [file] });
+  open(`<div class="stack"><h2>${esc(title)}</h2><img id="card-img" src="${url}" alt="${esc(title)}">${extra}
+    <div class="row end"><button data-act="close">Close</button>${can ? '<button id="send-card">Send…</button>' : ''}<a class="btn gold" id="card-save" href="${url}" download="${filename}">Save image</a></div></div>`);
+  if (can) $('#send-card').onclick = () => navigator.share({ files: [file] }).catch(() => {});
+  dlg.addEventListener('close', () => { turn++; URL.revokeObjectURL(url); }, { once: true });
+  return draw;
+}
+
 // What the card says before anyone edits it.
 function cardFacts(bid) {
   const b = boardStats(bid), recent = b.events.filter(e => e.at > Date.now() - 30 * DAY);
@@ -320,20 +455,10 @@ function cardFacts(bid) {
   return { b, good, bad, words: { grade, title: b.title, comments, signed: 'Signed, your children' } };
 }
 async function reportCard({ b, good, bad }, { grade, title, comments, signed }) {
-  await Promise.all([document.fonts.load('40px "Titan One"'), document.fonts.load('30px Andika'), document.fonts.load('700 30px Andika')]);
-  const face = new Image();
-  face.src = 'data:image/svg+xml,' + encodeURIComponent(mascotFile(b.face, b.foil, b.mood));
-  await face.decode();
-  const W = 1080, H = 1350, c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d');
-  const text = (s, x, y, font, color = '#16294A', align = 'left', max) => { g.font = font; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y, max); };
-  const D = '"Titan One", sans-serif', A = 'Andika, sans-serif';
-  g.fillStyle = '#2A64A8'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#D93A2B';
-  for (let x = 27; x < W; x += 54) for (const y of [0, H]) { g.beginPath(); g.arc(x, y, 27, 0, 7); g.fill(); }
-  g.fillStyle = '#fff'; g.fillRect(60, 60, W - 120, H - 120);
+  const { c, g, text, picture, wrap, W } = await sheet(1080, 1350);
   text('REPORT CARD', W / 2, 160, `76px ${D}`, '#16294A', 'center');
   text(`${S.party.meta.name}, last 30 days`, W / 2, 212, `32px ${A}`, '#4A5D7E', 'center', 860);
-  g.drawImage(face, 100, 250, 270, 270);
+  await picture([b.face, b.foil, b.mood], 100, 250, 270);
   text(b.name, 400, 370, `76px ${D}`, '#16294A', 'left', 560);
   text(title, 400, 430, `36px ${A}`, '#4A5D7E', 'left', 560);
   g.strokeStyle = '#CFE0F2'; g.lineWidth = 3;
@@ -345,17 +470,9 @@ async function reportCard({ b, good, bad }, { grade, title, comments, signed }) 
   text('Overall grade', 825, 805, `30px ${A}`, '#4A5D7E', 'center');
   text('Teacher’s comments', 110, 895, `44px ${D}`); rule(918);
   let y = 970;
-  g.font = `32px ${A}`;
   for (const note of comments.split('\n').filter(n => n.trim())) {
-    const lines = [''];
-    for (const w of note.trim().split(/\s+/)) {
-      if (g.measureText(lines.at(-1) + w).width > 850) lines.push('');
-      lines[lines.length - 1] += w + ' ';
-    }
-    if (lines.length > 2) { lines.length = 2; lines[1] = lines[1].trim() + '…'; }
-    if (y + (lines.length - 1) * 42 > 1200) break;
-    for (const l of lines) { text(l, 110, y, `32px ${A}`, /^[−-]/.test(note.trim()) ? '#C92A1C' : '#16294A', 'left', 860); y += 42; }
-    y += 20;
+    if (y > 1200) break;
+    y = wrap(note, 110, y, 850, `32px ${A}`, { color: /^[−-]/.test(note.trim()) ? '#C92A1C' : '#16294A', max: y > 1158 ? 1 : 2 }) + 20;
   }
   if (b.score < 0) {
     g.save(); g.translate(795, 482); g.rotate(-9 * Math.PI / 180);
@@ -542,6 +659,7 @@ const acts = {
   async 'end-party-yes'() {
     const { pid } = S;
     await store.set(`inbox/${pid}`, null);
+    await store.set(`reactions/${pid}`, null).catch(() => {}); // refused if the newest rules aren't published
     await store.set(`members/${pid}`, null);
     await store.set(`parties/${pid}`, null);
     delete me.parties[pid]; saveMe(); location.hash = '#/';
@@ -563,34 +681,49 @@ const acts = {
     dlg.close(); S.owner = false; S.inbox = {}; watchInbox(); render();
   },
   async report(d) {
-    const facts = cardFacts(d.b), name = facts.b.name, start = facts.words;
-    let file, url, drawing = 0, timer;
-    const draw = async words => {
-      const turn = ++drawing, canvas = await reportCard(facts, words);
-      const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-      if (turn !== drawing) return; // a newer edit is already on its way
-      if (url) URL.revokeObjectURL(url);
-      file = new File([blob], 'report-card.png', { type: 'image/png' }); url = URL.createObjectURL(blob);
-      const img = $('#card-img'); if (img) { img.src = url; $('#card-save').href = url; }
-    };
-    await draw(start);
-    const can = navigator.canShare?.({ files: [file] });
+    const facts = cardFacts(d.b), start = facts.words;
     const field = (key, label, max) => `<div><label for="w-${key}">${label}</label><input id="w-${key}" data-word="${key}" maxlength="${max}" value="${esc(start[key])}" autocomplete="off"></div>`;
-    open(`<div class="stack"><h2>${esc(name)}’s report card</h2><img id="card-img" src="${url}" alt="Report card for ${esc(name)}">
-      ${S.owner ? `<details><summary>Edit this card</summary><div class="stack" id="words">
+    const draw = await imageDialog(`${facts.b.name}’s report card`, 'report-card.png', (words = start) => reportCard(facts, words), S.owner ? `<details><summary>Edit this card</summary><div class="stack" id="words">
         ${field('grade', 'Grade', 3)}${field('title', 'Under their name', 40)}
         <div><label for="w-comments">Teacher’s comments</label><textarea id="w-comments" data-word="comments" rows="5" maxlength="400" aria-describedby="w-help">${esc(start.comments)}</textarea><p class="hint" id="w-help">One per line. Start a line with − to make it red.</p></div>
         ${field('signed', 'Sign-off', 50)}
-        <p class="hint">Edits only change this image. Save or send it before you close.</p><button type="button" id="card-reset">Undo all edits</button></div></details>` : ''}
-      <div class="row end"><button data-act="close">Close</button>${can ? '<button id="send-card">Send…</button>' : ''}<a class="btn gold" id="card-save" href="${url}" download="report-card.png">Save image</a></div></div>`);
-    const words = $('#words'), fields = words ? [...words.querySelectorAll('[data-word]')] : [];
+        <p class="hint">Edits only change this image. Save or send it before you close.</p><button type="button" id="card-reset">Undo all edits</button></div></details>` : '');
+    const words = $('#words'); if (!words) return;
+    const fields = [...words.querySelectorAll('[data-word]')];
     const redraw = () => draw(Object.fromEntries(fields.map(f => [f.dataset.word, f.value.trim()]))).catch(failed);
-    if (words) {
-      words.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(redraw, 200); });
-      $('#card-reset').onclick = () => { fields.forEach(f => f.value = start[f.dataset.word]); redraw(); };
-    }
-    if (can) $('#send-card').onclick = () => navigator.share({ files: [file] }).catch(() => {});
-    dlg.addEventListener('close', () => { clearTimeout(timer); drawing++; URL.revokeObjectURL(url); }, { once: true });
+    let timer;
+    words.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(redraw, 200); });
+    dlg.addEventListener('close', () => clearTimeout(timer), { once: true });
+    $('#card-reset').onclick = () => { fields.forEach(f => f.value = start[f.dataset.word]); redraw(); };
+  },
+  certificate: d => imageDialog('Parent of the Month', 'parent-of-the-month.png', () => certificate(+d.back)),
+  recap: () => imageDialog(`${recapYear()} in review`, 'year-in-review.png', yearCard),
+  wheel(d) {
+    const n = SENTENCES.length, step = 360 / n, colors = ['#FFC928', '#7DB9FF', '#FF9A8A', '#8FE09A'];
+    const at = deg => { const a = (deg - 90) * Math.PI / 180; return `${(100 + 96 * Math.cos(a)).toFixed(2)} ${(100 + 96 * Math.sin(a)).toFixed(2)}`; };
+    open(`<div class="stack"><h2>Wheel of Consequences</h2><p>${esc(S.party.boards[d.b].name)} is grounded. One spin, no appeals.</p>
+      <div class="wheel"><svg viewBox="0 0 200 200" aria-hidden="true"><g id="disc">${SENTENCES.map(([label], i) => `<path d="M100 100L${at((i - .5) * step)}A96 96 0 0 1 ${at((i + .5) * step)}Z" fill="${colors[i % 4]}" stroke="#16294A" stroke-width="2"/>
+        <text transform="rotate(${i * step - 90} 100 100)" x="180" y="104" text-anchor="end">${label}</text>`).join('')}<circle cx="100" cy="100" r="11" fill="#fff" stroke="#16294A" stroke-width="2"/></g><path d="M90 -7h20l-10 19z" fill="#C92A1C" stroke="#16294A" stroke-width="2" stroke-linejoin="round"/></svg></div>
+      <p id="verdict" class="verdict" role="status"></p><div class="row end"><button data-act="close">Close</button><button class="gold" data-act="spin" data-b="${esc(d.b)}">Spin</button></div></div>`);
+  },
+  async spin(d, el) {
+    el.disabled = true;
+    const i = +pick('01234567', 1), path = P(`events/${newId()}`), by = S.members[store.uid]?.name || me.name;
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const disc = $('#disc'), end = 360 * 6 - i * (360 / SENTENCES.length);
+    disc.style.transform = `rotate(${end}deg)`;
+    if (!calm) disc.animate([{ transform: 'rotate(0)' }, { transform: `rotate(${end}deg)` }], { duration: 3600, easing: 'cubic-bezier(.12,.7,.1,1)' });
+    // Counts even if the dialog is closed mid-spin. No dodging.
+    await new Promise(r => setTimeout(r, calm ? 0 : 3700));
+    if ($('#verdict')) $('#verdict').textContent = SENTENCES[i][1];
+    if (el.isConnected) el.remove();
+    await store.set(path, { at: store.now(), board: d.b, type: 'reward', value: 0, reason: SENTENCES[i][1], ...(by && { by }) });
+  },
+  'react-pick': d => open(`<div class="stack"><h2>React</h2><div class="row emoji">${Object.entries(REACTIONS).map(([k, emoji]) => `<button data-act="react" data-e="${esc(d.e)}" data-k="${k}" aria-label="${k}">${emoji}</button>`).join('')}</div><div class="row end"><button data-act="close">Cancel</button></div></div>`),
+  async react(d) {
+    const mine = S.reactions?.[d.e]?.[store.uid];
+    if (dlg.open) dlg.close();
+    await store.set(`reactions/${S.pid}/${d.e}/${store.uid}`, mine === d.k ? null : d.k);
   },
 };
 

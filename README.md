@@ -9,6 +9,11 @@ Gold star charts for the people who raised you.
 - **Grounded.** Anyone below zero stars gets the stamp until they earn their way back.
 - **Moods.** Each star's face goes from sobbing to thrilled as the total changes.
 - **Rewards.** Set a star goal and a prize, then hand it over when they earn it.
+- **Parent of the Month.** The monthly leader wears a crown and gets a certificate.
+- **Badges.** Earned automatically, from Hot Streak to Repeat Offender.
+- **Wheel of Consequences.** Grounded parents get one spin for a silly sentence.
+- **Year in review.** A recap image, available in December and January.
+- **Reactions.** Anyone at the party can react to an entry in the record.
 - **Tattle box.** Guests can suggest adding or removing a star, and parents can appeal a removal. An owner decides.
 - **Report cards.** Save a graded image for the family chat. Owners can edit the grade, comments and sign-off first.
 

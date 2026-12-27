@@ -63,18 +63,21 @@ const PARTS = {
     <g transform="rotate(10 82 62)" stroke="${INK}" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M72 40h20q2 20-10 21-12-1-10-21z" fill="#fff"/>${low(m) ? (m === 'sad' ? '<path d="M75 55h14q-2 4.500-7 4.500t-7-4.500z" fill="#8E1F3F" stroke="none"/>' : '') : `<path d="M73 ${m === 'joy' ? 44 : 48}h18q-1 ${m === 'joy' ? 15 : 11}-9 ${m === 'joy' ? 15.5 : 11.5}-8-.5-9-${m === 'joy' ? 15.5 : 11.5}z" fill="#8E1F3F" stroke="none"/>`}<path d="M72 40h20q2 20-10 21-12-1-10-21zM82 61v18M74 80h16" fill="none"/></g>`,
   plain: m => `${eyes(m)}${mouth(m)}${tears(m)}`,
 };
+// Measured against the chart's goal, so small charts get the full range too.
 export const moodFor = (score, goal) =>
-  score <= -5 ? 'awful' : score < 0 ? 'sad' : score < 3 ? 'meh' : score >= Math.min(10, goal) ? 'joy' : 'happy';
+  score <= -goal / 2 ? 'awful' : score < 0 ? 'sad' : score < goal * .3 ? 'meh' : score < goal ? 'happy' : 'joy';
 export const FACES = {
   specs: 'Over the glasses', mustache: 'Mustache', curlers: 'Curlers', cap: 'Bowler hat',
   shades: 'Shades', beard: 'Beard', sunhat: 'Sun hat', wine: 'Wine glass', plain: 'Classic',
 };
 
-export const mascot = (face, foil, mood = face === 'specs' ? 'meh' : 'happy') =>
-  `<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">${star(foil)}${(PARTS[face] || PARTS.plain)(mood)}</svg>`;
+const crownPath = 'M35 13l-4-19 11 8 8-13 8 13 11-8-4 19z';
+const CROWN = `<path d="${crownPath}" fill="#FFC928" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/><circle cx="50" cy="7" r="2.6" fill="#D93A2B"/>`;
+export const mascot = (face, foil, mood = face === 'specs' ? 'meh' : 'happy', crown = false) =>
+  `<svg viewBox="0 0 100 100" aria-hidden="true" focusable="false">${star(foil)}${(PARTS[face] || PARTS.plain)(mood)}${crown ? CROWN : ''}</svg>`;
 
 export const mascotFile = (...look) =>
-  mascot(...look).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" ');
+  mascot(...look).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" ').replace('0 0 100 100', '-6 -13 112 112');
 
 // Shared shapes, defined once and stamped with <use>.
 export const SPRITES = `<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -83,6 +86,8 @@ export const SPRITES = `<svg width="0" height="0" style="position:absolute" aria
   <clipPath id="half"><path d="M0 0h50v100H0z"/></clipPath>
   <symbol id="s-half" viewBox="0 0 100 100"><polygon points="${outline}" fill="#EAF1F9" stroke="#B4C8DE" stroke-width="3" stroke-dasharray="6 5" stroke-linejoin="round"/><g clip-path="url(#half)">${star('gold')}</g></symbol>
   <symbol id="s-gone" viewBox="0 0 100 100"><polygon points="${outline}" fill="#EAF1F9" stroke="#7389A8" stroke-width="5" stroke-linejoin="round"/><path d="M33 55h34" stroke="#C92A1C" stroke-width="13" stroke-linecap="round"/></symbol>
+  <symbol id="s-crown" viewBox="26 -16 48 34"><path d="${crownPath}" fill="#FFC928" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/></symbol>
+  <symbol id="s-gavel" viewBox="0 0 100 100"><path d="M46 48L82 84" stroke="#8A5A34" stroke-width="13" stroke-linecap="round"/><rect x="16" y="22" width="48" height="28" rx="5" fill="#B0743F" stroke="${INK}" stroke-width="5" transform="rotate(-45 40 36)"/><path d="M12 88h38" stroke="${INK}" stroke-width="9" stroke-linecap="round"/></symbol>
   <symbol id="s-gift" viewBox="0 0 100 100"><path d="M18 46h64v38H18z" fill="#35A853"/><path d="M12 30h76v18H12z" fill="#22803B"/><path d="M43 30h14v54H43z" fill="#FFD84A"/><path d="M50 30C38 6 20 14 30 28zM50 30C62 6 80 14 70 28z" fill="none" stroke="#D99400" stroke-width="7" stroke-linejoin="round"/></symbol>
 </defs></svg>`;
 export const icon = name => `<svg class="ic" aria-hidden="true"><use href="#s-${name}"/></svg>`;
