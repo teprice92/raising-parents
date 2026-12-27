@@ -9,7 +9,7 @@ Gold star charts for the people who raised you.
 - **Grounded.** Anyone below zero stars gets the stamp until they earn their way back.
 - **Rewards.** Set a star goal and a prize, then hand it over when they earn it.
 - **Tattle box.** Guests can suggest adding or removing a star, and parents can appeal a removal. An owner decides.
-- **Report cards.** Save a graded image for the family chat.
+- **Report cards.** Save a graded image for the family chat. Owners can edit the grade, comments and sign-off first.
 
 Anyone with the party link can look. Only people with the owner key can change boards.
 

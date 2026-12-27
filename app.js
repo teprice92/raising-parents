@@ -310,11 +310,16 @@ function keyDialog(key, title) {
 }
 
 // ---- Report card image ----
-async function reportCard(bid) {
+// What the card says before anyone edits it.
+function cardFacts(bid) {
   const b = boardStats(bid), recent = b.events.filter(e => e.at > Date.now() - 30 * DAY);
   const good = recent.filter(e => e.value > 0).reduce((n, e) => n + e.value, 0), bad = recent.filter(e => e.type === 'strike').reduce((n, e) => n - e.value, 0);
   const r = good + bad ? good / (good + bad) : null;
   const grade = r === null ? 'N/A' : r >= .95 ? 'A+' : r >= .85 ? 'A' : r >= .7 ? 'B' : r >= .5 ? 'C' : r >= .3 ? 'D' : 'F';
+  const comments = recent.filter(e => e.reason && e.value && e.type !== 'reward').slice(0, 4).map(e => (e.value > 0 ? '+ ' : '− ') + e.reason).join('\n') || 'No comment.';
+  return { b, good, bad, words: { grade, title: b.title, comments, signed: 'Signed, your children' } };
+}
+async function reportCard({ b, good, bad }, { grade, title, comments, signed }) {
   await Promise.all([document.fonts.load('40px "Titan One"'), document.fonts.load('30px Andika'), document.fonts.load('700 30px Andika')]);
   const face = new Image();
   face.src = 'data:image/svg+xml,' + encodeURIComponent(mascotFile(b.face, b.foil));
@@ -330,27 +335,26 @@ async function reportCard(bid) {
   text(`${S.party.meta.name}, last 30 days`, W / 2, 212, `32px ${A}`, '#4A5D7E', 'center', 860);
   g.drawImage(face, 100, 250, 270, 270);
   text(b.name, 400, 370, `76px ${D}`, '#16294A', 'left', 560);
-  text(b.title, 400, 430, `36px ${A}`, '#4A5D7E', 'left', 560);
+  text(title, 400, 430, `36px ${A}`, '#4A5D7E', 'left', 560);
   g.strokeStyle = '#CFE0F2'; g.lineWidth = 3;
   const rule = y => { g.beginPath(); g.moveTo(110, y); g.lineTo(W - 110, y); g.stroke(); };
   [['Gold stars earned', good], ['Stars removed', bad], ['Current total', b.score]].forEach(([k, v], i) => {
     const y = 610 + i * 76; text(k, 110, y, `38px ${A}`); text(fmt(v), 640, y, `44px ${D}`, '#16294A', 'right'); g.beginPath(); g.moveTo(110, y + 24); g.lineTo(650, y + 24); g.stroke();
   });
-  text(grade, 825, 740, `${grade === 'N/A' ? 100 : 170}px ${D}`, r !== null && r < .5 ? '#C92A1C' : '#1F7A3A', 'center');
+  text(grade, 825, 740, `${grade.length > 2 ? 100 : 170}px ${D}`, /^[DF]/i.test(grade) ? '#C92A1C' : '#1F7A3A', 'center', 270);
   text('Overall grade', 825, 805, `30px ${A}`, '#4A5D7E', 'center');
   text('Teacher’s comments', 110, 895, `44px ${D}`); rule(918);
-  const notes = recent.filter(e => e.reason && e.value && e.type !== 'reward').slice(0, 4);
   let y = 970;
   g.font = `32px ${A}`;
-  for (const e of notes.length ? notes : [{ reason: 'No comment.', value: 0 }]) {
-    const lines = ['']; const lead = e.value > 0 ? '+ ' : e.value < 0 ? '− ' : '';
-    for (const w of (lead + e.reason).split(' ')) {
+  for (const note of comments.split('\n').filter(n => n.trim())) {
+    const lines = [''];
+    for (const w of note.trim().split(/\s+/)) {
       if (g.measureText(lines.at(-1) + w).width > 850) lines.push('');
       lines[lines.length - 1] += w + ' ';
     }
     if (lines.length > 2) { lines.length = 2; lines[1] = lines[1].trim() + '…'; }
     if (y + (lines.length - 1) * 42 > 1200) break;
-    for (const l of lines) { text(l, 110, y, `32px ${A}`, e.value < 0 ? '#C92A1C' : '#16294A', 'left', 860); y += 42; }
+    for (const l of lines) { text(l, 110, y, `32px ${A}`, /^[−-]/.test(note.trim()) ? '#C92A1C' : '#16294A', 'left', 860); y += 42; }
     y += 20;
   }
   if (b.score < 0) {
@@ -363,7 +367,7 @@ async function reportCard(bid) {
     text('GROUNDED', 0, 20, `56px ${D}`, '#C92A1C', 'center');
     g.restore();
   }
-  text('Signed, your children', W / 2, 1258, `28px ${A}`, '#4A5D7E', 'center');
+  text(signed, W / 2, 1258, `28px ${A}`, '#4A5D7E', 'center', 860);
   return c;
 }
 
@@ -559,14 +563,34 @@ const acts = {
     dlg.close(); S.owner = false; S.inbox = {}; watchInbox(); render();
   },
   async report(d) {
-    const name = S.party.boards[d.b].name, canvas = await reportCard(d.b);
-    const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
-    const file = new File([blob], 'report-card.png', { type: 'image/png' }), url = URL.createObjectURL(blob);
+    const facts = cardFacts(d.b), name = facts.b.name, start = facts.words;
+    let file, url, drawing = 0, timer;
+    const draw = async words => {
+      const turn = ++drawing, canvas = await reportCard(facts, words);
+      const blob = await new Promise(r => canvas.toBlob(r, 'image/png'));
+      if (turn !== drawing) return; // a newer edit is already on its way
+      if (url) URL.revokeObjectURL(url);
+      file = new File([blob], 'report-card.png', { type: 'image/png' }); url = URL.createObjectURL(blob);
+      const img = $('#card-img'); if (img) { img.src = url; $('#card-save').href = url; }
+    };
+    await draw(start);
     const can = navigator.canShare?.({ files: [file] });
-    open(`<div class="stack"><h2>${esc(name)}’s report card</h2><img src="${url}" alt="Report card for ${esc(name)}">
-      <div class="row end"><button data-act="close">Close</button>${can ? '<button id="send-card">Send…</button>' : ''}<a class="btn gold" href="${url}" download="report-card.png">Save image</a></div></div>`);
+    const field = (key, label, max) => `<div><label for="w-${key}">${label}</label><input id="w-${key}" data-word="${key}" maxlength="${max}" value="${esc(start[key])}" autocomplete="off"></div>`;
+    open(`<div class="stack"><h2>${esc(name)}’s report card</h2><img id="card-img" src="${url}" alt="Report card for ${esc(name)}">
+      ${S.owner ? `<details><summary>Edit this card</summary><div class="stack" id="words">
+        ${field('grade', 'Grade', 3)}${field('title', 'Under their name', 40)}
+        <div><label for="w-comments">Teacher’s comments</label><textarea id="w-comments" data-word="comments" rows="5" maxlength="400" aria-describedby="w-help">${esc(start.comments)}</textarea><p class="hint" id="w-help">One per line. Start a line with − to make it red.</p></div>
+        ${field('signed', 'Sign-off', 50)}
+        <p class="hint">Edits only change this image. Save or send it before you close.</p><button type="button" id="card-reset">Undo all edits</button></div></details>` : ''}
+      <div class="row end"><button data-act="close">Close</button>${can ? '<button id="send-card">Send…</button>' : ''}<a class="btn gold" id="card-save" href="${url}" download="report-card.png">Save image</a></div></div>`);
+    const words = $('#words'), fields = words ? [...words.querySelectorAll('[data-word]')] : [];
+    const redraw = () => draw(Object.fromEntries(fields.map(f => [f.dataset.word, f.value.trim()]))).catch(failed);
+    if (words) {
+      words.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(redraw, 200); });
+      $('#card-reset').onclick = () => { fields.forEach(f => f.value = start[f.dataset.word]); redraw(); };
+    }
     if (can) $('#send-card').onclick = () => navigator.share({ files: [file] }).catch(() => {});
-    dlg.addEventListener('close', () => URL.revokeObjectURL(url), { once: true });
+    dlg.addEventListener('close', () => { clearTimeout(timer); drawing++; URL.revokeObjectURL(url); }, { once: true });
   },
 };
 
