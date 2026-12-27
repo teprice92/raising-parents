@@ -17,7 +17,7 @@ Gold star charts for the people who raised you.
 - **Bounties.** Post a challenge worth up to 3 stars. Parents claim it, an owner pays up.
 - **Apology letters.** A grounded parent can write one to earn back half a star.
 - **Wanted posters.** Turn any removed star into a poster.
-- **Parent Bingo and Head to head.** One shared bingo card, and a stat-by-stat face-off.
+- **Parent Bingo and Head to head.** One shared bingo card with squares owners can edit, and a stat-by-stat face-off.
 - **Horoscopes.** A new one for each parent every day, on their full record.
 - **Tattle box.** Guests can suggest adding or removing a star, and parents can appeal a removal. An owner decides.
 - **Report cards.** Save a graded image for the family chat. Owners can edit the grade, comments and sign-off first.

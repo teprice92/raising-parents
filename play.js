@@ -54,10 +54,14 @@ const SQUARES = ['Said “back in my day”', 'Fell asleep during the movie', 'A
   'Offered food to someone full', 'Mentioned the traffic', 'Typed with one finger', 'Lost the remote', 'Told that story again', 'Asked for the Wi-Fi password', 'Took a blurry photo', 'Commented on gas prices',
   'Said “we have that at home”', 'Turned off a light someone was using', 'Refused to use the GPS', 'Read a sign out loud', 'Forwarded something fake', 'Said “I’m not lost”', 'Made the couch noise standing up',
   'Asked when you’re visiting', 'Kept a plastic container', 'Laughed at their own joke', 'Gave unrequested advice', 'Shouted into the phone'];
-export const newSquares = () => {
-  const deck = [...SQUARES];
+const shuffle = deck => {
   for (let i = deck.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [deck[i], deck[j]] = [deck[j], deck[i]]; }
-  return deck.slice(0, 16);
+  return deck;
+};
+// Squares an owner wrote themselves stay in play when a new card is dealt.
+export const newSquares = (old = []) => {
+  const own = [...new Set(old)].filter(s => !SQUARES.includes(s));
+  return shuffle([...own, ...shuffle([...SQUARES])].slice(0, 16));
 };
 const LINES = [0, 1, 2, 3].flatMap(i => [[0, 1, 2, 3].map(j => i * 4 + j), [0, 1, 2, 3].map(j => j * 4 + i)]).concat([[0, 5, 10, 15], [3, 6, 9, 12]]);
 export const bingoLines = card => LINES.filter(l => l.every(i => card?.marks?.[i]));

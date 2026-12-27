@@ -243,12 +243,12 @@ function games(stats) {
 function bingoPage() {
   const card = S.party.bingo, lines = bingoLines(card), won = new Set(lines.flat());
   if (!card) return `<section class="paper empty">${mascot('shades', 'gold')}<h2>Parent Bingo</h2><p>${S.owner ? 'Deal a card, then tap a square when a parent does it. Everyone sees it live.' : 'An owner hasn’t dealt a card yet.'}</p>${S.owner ? '<button class="gold" id="deal" data-act="deal">Deal a card</button>' : ''}</section>`;
-  const inner = i => `<span>${esc(card.squares[i])}</span>${card.marks?.[i] ? `<svg aria-hidden="true"><use href="#s-star"/></svg>` : ''}`;
+  const inner = i => `<span class="${card.squares[i].length > 24 ? 'long' : ''}">${esc(card.squares[i])}</span>${card.marks?.[i] ? `<svg aria-hidden="true"><use href="#s-star"/></svg>` : ''}`;
   return `<section class="paper bingo"><h1>${lines.length ? (lines.length > 1 ? `${lines.length}× Bingo!` : 'Bingo!') : 'Parent Bingo'}</h1>
     <p class="hint">${S.owner ? 'Tap a square when a parent does it. Tap again to undo.' : 'Owners mark the squares. Call it out when you spot one.'}</p>
     <ul id="card">${Array.from({ length: 16 }, (_, i) => { const cls = `sq${card.marks?.[i] ? ' hit' : ''}${won.has(i) ? ' won' : ''}`;
       return `<li>${S.owner ? `<button class="${cls}" id="sq-${i}" data-act="mark" data-i="${i}" aria-pressed="${!!card.marks?.[i]}">${inner(i)}</button>` : `<div class="${cls}">${inner(i)}${card.marks?.[i] ? '<span class="sr">, spotted</span>' : ''}</div>`}</li>`; }).join('')}</ul>
-    ${S.owner ? '<button id="deal" data-act="redeal">Deal a new card</button>' : ''}</section>`;
+    ${S.owner ? '<div class="row"><button id="sq-edit" data-act="squares">Edit squares</button><button id="deal" data-act="redeal">Deal a new card</button></div>' : ''}</section>`;
 }
 const names = list => list.map(w => esc(w.board.name)).join(' and ');
 function honors(stats) {
@@ -647,6 +647,12 @@ const forms = {
     await newRules(store.set(P(`bounties/${newId()}`), { text, value: +d.value, at: store.now() }));
     dlg.close(); toast('Bounty posted');
   },
+  async squares(d) {
+    const list = Array.from({ length: 16 }, (_, i) => d[`s${i}`].trim());
+    if (list.some(s => !s)) throw new Say('Every square needs something in it.');
+    await newRules(store.set(P('bingo/squares'), list));
+    dlg.close(); toast('Squares saved');
+  },
   async claim(d, form) {
     const id = form.dataset.x, text = d.reason?.trim();
     if (!S.party.bounties?.[id]) throw new Say('That bounty is already gone.');
@@ -871,8 +877,10 @@ const acts = {
     };
     $('#v-a').onchange = $('#v-b').onchange = show; show();
   },
-  deal: () => newRules(store.set(P('bingo'), { squares: newSquares() })),
-  redeal: () => confirmDialog('Deal a new card?', 'The current card and its stars are cleared for everyone.', 'Deal', 'redeal-yes'),
+  deal: () => newRules(store.set(P('bingo'), { squares: newSquares(Object.values(S.party.bingo?.squares || {})) })),
+  squares: () => open(`<form data-form="squares"><h2>Edit squares</h2><p>Swap in your family’s classics. Stars already on the card stay put.</p>
+    <ol class="sqs">${Array.from({ length: 16 }, (_, i) => `<li><label for="e-${i}">Row ${Math.floor(i / 4) + 1}, square ${i % 4 + 1}</label><input id="e-${i}" name="s${i}" maxlength="40" required value="${esc(S.party.bingo.squares[i])}" autocomplete="off"></li>`).join('')}</ol>${buttons('Save squares')}</form>`),
+  redeal: () => confirmDialog('Deal a new card?', 'The current card and its stars are cleared for everyone. Squares you wrote yourself stay in the mix.', 'Deal', 'redeal-yes'),
   async 'redeal-yes'() { dlg.close(); await acts.deal(); },
   mark: d => store.set(P(`bingo/marks/${d.i}`), S.party.bingo.marks?.[d.i] ? null : S.members[store.uid]?.name || me.name || 'Owner'),
   'react-pick': d => open(`<div class="stack"><h2>React</h2><div class="row emoji">${Object.entries(REACTIONS).map(([k, emoji]) => `<button data-act="react" data-e="${esc(d.e)}" data-k="${k}" aria-label="${k}">${emoji}</button>`).join('')}</div><div class="row end"><button data-act="close">Cancel</button></div></div>`),
