@@ -14,6 +14,11 @@ Gold star charts for the people who raised you.
 - **Wheel of Consequences.** Grounded parents get one spin for a silly sentence. Owners can write their own under Settings.
 - **Year in review.** A recap image, available in December and January.
 - **Reactions.** Anyone at the party can react to an entry in the record.
+- **Bounties.** Post a challenge worth up to 3 stars. Parents claim it, an owner pays up.
+- **Apology letters.** A grounded parent can write one to earn back half a star.
+- **Wanted posters.** Turn any removed star into a poster.
+- **Parent Bingo and Head to head.** One shared bingo card, and a stat-by-stat face-off.
+- **Horoscopes.** A new one for each parent every day, on their full record.
 - **Tattle box.** Guests can suggest adding or removing a star, and parents can appeal a removal. An owner decides.
 - **Report cards.** Save a graded image for the family chat. Owners can edit the grade, comments and sign-off first.
 

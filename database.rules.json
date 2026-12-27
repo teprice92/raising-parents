@@ -42,6 +42,21 @@
             "$other": { ".validate": false }
           }
         },
+        "bounties": {
+          "$id": {
+            ".validate": "newData.hasChildren(['text', 'value', 'at'])",
+            "text": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 100" },
+            "value": { ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 3" },
+            "at": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "bingo": {
+          ".validate": "newData.hasChild('squares')",
+          "squares": { "$i": { ".validate": "$i.matches(/^([0-9]|1[0-5])$/) && newData.isString() && newData.val().length <= 60" } },
+          "marks": { "$i": { ".validate": "$i.matches(/^([0-9]|1[0-5])$/) && newData.isString() && newData.val().length <= 24" } },
+          "$other": { ".validate": false }
+        },
         "wheel": {
           "$i": {
             ".validate": "$i.matches(/^([0-9]|1[01])$/) && newData.hasChildren(['label', 'text'])",
@@ -102,10 +117,10 @@
           "$slot": {
             ".write": "auth != null && ((auth.uid === $uid && !data.exists() && $slot.matches(/^[0-4]$/) && root.child('parties/' + $pid + '/meta/tips').val() === true) || (!newData.exists() && root.child('secrets/' + $pid).exists() && root.child('admins/' + $pid + '/' + auth.uid).val() === root.child('secrets/' + $pid).val()))",
             ".validate": "newData.hasChildren(['kind', 'board', 'from', 'at']) && root.child('parties/' + $pid + '/boards/' + newData.child('board').val()).exists()",
-            "kind": { ".validate": "newData.val() === 'star' || newData.val() === 'strike' || newData.val() === 'appeal'" },
+            "kind": { ".validate": "newData.val() === 'star' || newData.val() === 'strike' || newData.val() === 'appeal' || newData.val() === 'bounty' || newData.val() === 'apology'" },
             "board": { ".validate": "newData.isString()" },
             "event": { ".validate": "newData.isString() && newData.val().length <= 30" },
-            "text": { ".validate": "newData.isString() && newData.val().length <= 140" },
+            "text": { ".validate": "newData.isString() && newData.val().length <= 300" },
             "from": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 24" },
             "at": { ".validate": "newData.isNumber() && newData.val() <= now" },
             "$other": { ".validate": false }

@@ -1,6 +1,7 @@
 import { openStore } from './store.js';
 import { mascot, mascotFile, moodFor, icon, FACES, FOILS, SPRITES } from './art.js';
 import { badges, groundings, standings, monthSpan, recap, recapYear, isSentence, SENTENCES, REACTIONS } from './fun.js';
+import { horoscope, excuse, hideout, newSquares, bingoLines, tape } from './play.js';
 import { VERSION, UPDATED } from './version.js';
 
 const $ = (sel, el = document) => el.querySelector(sel);
@@ -92,10 +93,10 @@ function boardStats(bid) {
 async function route() {
   stops.forEach(f => f()); stops = []; stopInbox(); stopInbox = () => {};
   if (dlg.open) dlg.close();
-  const [, p, pid, , bid] = readAddress();
+  const [, p, pid, view, id] = readAddress(), bid = view === 'b' ? id : undefined;
   scrollTo(0, 0);
   if (p !== 'p' || !/^[a-z0-9]{10}$/.test(pid || '')) { S = {}; return renderHome(); }
-  const mine = S = { pid, bid, owner: false, party: undefined, members: {}, inbox: {}, reactions: null };
+  const mine = S = { pid, bid, view, owner: false, party: undefined, members: {}, inbox: {}, reactions: null };
   app.innerHTML = '<p class="loading">Finding the party…</p>';
   setTimeout(() => {
     if (S === mine && S.party === undefined && $('.loading')) $('.loading').textContent = 'Still looking. Check your internet connection.';
@@ -142,6 +143,7 @@ function onParty(party) {
     if (b && b.score >= b.goal && b.score - S.fresh[bid] < b.goal) burst(document.getElementById(`c-${bid}`));
   }
   S.fresh = {};
+  if (before && S.view === 'bingo' && bingoLines(party?.bingo).length > bingoLines(before.bingo).length) burst($('#card'));
 }
 
 // ---- Screens ----
@@ -184,11 +186,11 @@ function render() {
   }
   const { meta } = S.party, boards = Object.keys(S.party.boards || {});
   if (S.bid && !S.party.boards?.[S.bid]) { location.hash = `#/p/${S.pid}`; return; }
-  const joined = S.members[store.uid];
+  const joined = S.members[store.uid], inside = S.bid || S.view === 'bingo';
   const people = rows(S.members).sort((a, b) => a.at - b.at);
   const header = `${practiceNote()}<header class="top">
-    <a class="crumb" href="${S.bid ? `#/p/${S.pid}` : '#/'}">← ${S.bid ? esc(meta.name) : 'All parties'}</a>
-    ${S.bid ? '' : `<h1>${esc(meta.name)}</h1>
+    <a class="crumb" href="${inside ? `#/p/${S.pid}` : '#/'}">← ${inside ? esc(meta.name) : 'All parties'}</a>
+    ${inside ? '' : `<h1>${esc(meta.name)}</h1>
     <div class="row">${S.owner ? '<span class="badge">Owner</span>' : ''}
       <button id="b-share" data-act="share">Invite people</button>
       ${S.owner ? '<button id="b-add" data-act="add">Add a parent</button><button id="b-set" data-act="settings">Settings</button>' : ''}</div>
@@ -198,7 +200,8 @@ function render() {
     <div class="grow"><label for="hi">Join the party as</label><input id="hi" name="name" maxlength="24" required value="${esc(me.name)}" autocomplete="given-name"></div><button class="gold">Join</button></form>`}`;
 
   let body;
-  if (S.bid) {
+  if (S.view === 'bingo') body = bingoPage();
+  else if (S.bid) {
     const b = boardStats(S.bid);
     b.crown = standings(boards.map(boardStats), ...span()).winners.some(w => w.board.id === b.id);
     body = `<div class="charts solo">${chart(b, true)}</div>${badgeCase(b)}${log(b)}`;
@@ -209,7 +212,7 @@ function render() {
     body = inbox() + honors(stats) + (stats.length ? `<div class="charts">${stats.map(b => chart(b)).join('')}</div>`
       : `<section class="paper empty">${mascot('specs', 'gold')}<h2>No parents enrolled</h2>
         <p>${S.owner ? 'Add one and start handing out stars.' : 'The owner hasn’t added anyone yet.'}</p>
-        ${S.owner ? '<button class="gold" id="b-add2" data-act="add">Add a parent</button>' : ''}</section>`);
+        ${S.owner ? '<button class="gold" id="b-add2" data-act="add">Add a parent</button>' : ''}</section>`) + (stats.length ? bounties() + games(stats) : '');
   }
   const foot = `<footer class="foot">${S.owner ? '' : 'Only owners can give stars. <button class="link" id="b-key" data-act="unlock">Enter owner key</button>'}${window.isIOS && !installed && joined ? '<p>To keep this party on your home screen, tap Share, then Add to Home Screen.</p>' : ''}</footer>`;
   // Don't yank a half-typed name away when someone else's update arrives.
@@ -224,6 +227,29 @@ let onWheel = SENTENCES; // what the open wheel is showing
 const wheelRow = ([label, text] = ['', '']) => `<li class="wrow"><div class="grow"><label>Sentence<input name="text" maxlength="100" value="${esc(text)}" autocomplete="off"></label></div>
   <div class="wlabel"><label>On the wheel<input name="label" maxlength="12" value="${esc(label)}" autocomplete="off"></label></div><button type="button" class="link" data-act="wheel-drop">Remove</button></li>`;
 const span = back => { const m = monthSpan(back); return [m.from, m.to]; };
+function bounties() {
+  const list = rows(S.party.bounties).sort((a, b) => a.at - b.at), claimed = new Set(Object.values(S.inbox[store.uid] || {}).filter(t => t?.kind === 'bounty').map(t => t.event));
+  if (!list.length && !S.owner) return '';
+  return `<section class="paper inbox below"><h2>Bounties</h2>${list.length ? `<ul>${list.map(x => `<li class="item">${icon('star')}<div><strong>${esc(x.text)}</strong><small>Worth ${plural(x.value, 'star')}</small></div>
+    ${S.owner ? `<span class="row"><button id="bp-${esc(x.id)}" data-act="claim" data-x="${esc(x.id)}">Award</button><button class="link" id="bd-${esc(x.id)}" data-act="bounty-drop" data-x="${esc(x.id)}">Remove</button></span>`
+    : claimed.has(x.id) ? '<span class="hint">Claim sent</span>' : S.party.meta.tips ? `<button id="bc-${esc(x.id)}" data-act="claim" data-x="${esc(x.id)}">Claim</button>` : ''}</li>`).join('')}</ul>` : '<p>Set a challenge and let them race for the stars.</p>'}
+    ${S.owner ? '<button id="b-bounty" data-act="bounty" style="margin-top:12px">Post a bounty</button>' : ''}</section>`;
+}
+function games(stats) {
+  return `<section class="paper inbox below"><h2>Games</h2><ul>
+    ${stats.length > 1 ? '<li class="item"><div><strong>Head to head</strong><small>Two parents, one tale of the tape</small></div><button id="b-versus" data-act="versus">Compare</button></li>' : ''}
+    <li class="item"><div><strong>Parent Bingo</strong><small>One card for the whole party. Best at family gatherings.</small></div><a class="btn" href="#/p/${S.pid}/bingo">Play</a></li></ul></section>`;
+}
+function bingoPage() {
+  const card = S.party.bingo, lines = bingoLines(card), won = new Set(lines.flat());
+  if (!card) return `<section class="paper empty">${mascot('shades', 'gold')}<h2>Parent Bingo</h2><p>${S.owner ? 'Deal a card, then tap a square when a parent does it. Everyone sees it live.' : 'An owner hasn’t dealt a card yet.'}</p>${S.owner ? '<button class="gold" id="deal" data-act="deal">Deal a card</button>' : ''}</section>`;
+  const inner = i => `<span>${esc(card.squares[i])}</span>${card.marks?.[i] ? `<svg aria-hidden="true"><use href="#s-star"/></svg>` : ''}`;
+  return `<section class="paper bingo"><h1>${lines.length ? (lines.length > 1 ? `${lines.length}× Bingo!` : 'Bingo!') : 'Parent Bingo'}</h1>
+    <p class="hint">${S.owner ? 'Tap a square when a parent does it. Tap again to undo.' : 'Owners mark the squares. Call it out when you spot one.'}</p>
+    <ul id="card">${Array.from({ length: 16 }, (_, i) => { const cls = `sq${card.marks?.[i] ? ' hit' : ''}${won.has(i) ? ' won' : ''}`;
+      return `<li>${S.owner ? `<button class="${cls}" id="sq-${i}" data-act="mark" data-i="${i}" aria-pressed="${!!card.marks?.[i]}">${inner(i)}</button>` : `<div class="${cls}">${inner(i)}${card.marks?.[i] ? '<span class="sr">, spotted</span>' : ''}</div>`}</li>`; }).join('')}</ul>
+    ${S.owner ? '<button id="deal" data-act="redeal">Deal a new card</button>' : ''}</section>`;
+}
 const names = list => list.map(w => esc(w.board.name)).join(' and ');
 function honors(stats) {
   const line = (back, text) => {
@@ -243,13 +269,15 @@ function badgeCase(b) {
     ${todo.length ? `<details><summary>${todo.length} still to earn</summary><ul>${todo.map(x => `<li class="item"><span class="medal off" aria-hidden="true">${x.emoji}</span><div><strong>${x.name}</strong><small>${x.how}</small></div></li>`).join('')}</ul></details>` : ''}</section>`;
 }
 function reactions(e) {
-  if (!S.reactions) return '';
+  const poster = e.type === 'strike' ? `<button class="react" id="wp-${esc(e.id)}" data-act="wanted" data-e="${esc(e.id)}">Wanted poster</button>` : '';
+  if (!S.reactions) return poster && `<span class="reacts">${poster}</span>`;
   const given = S.reactions[e.id] || {}, mine = given[store.uid];
   const chips = Object.entries(REACTIONS).map(([k, emoji]) => [k, emoji, Object.values(given).filter(v => v === k).length]).filter(x => x[2])
     .map(([k, emoji, n]) => `<button class="react" id="re-${esc(e.id)}-${k}" data-act="react" data-e="${esc(e.id)}" data-k="${k}" aria-pressed="${mine === k}" aria-label="${k}, ${n}">${emoji} ${n}</button>`).join('');
-  return `<span class="reacts">${chips}<button class="react" id="ra-${esc(e.id)}" data-act="react-pick" data-e="${esc(e.id)}">React</button></span>`;
+  return `<span class="reacts">${chips}<button class="react" id="ra-${esc(e.id)}" data-act="react-pick" data-e="${esc(e.id)}">React</button>${poster}</span>`;
 }
 
+const sorry = bid => Object.values(S.inbox[store.uid] || {}).some(t => t?.kind === 'apology' && t.board === bid);
 function chart(b, solo) {
   const filled = Math.max(0, Math.min(b.score, b.goal)), fresh = S.fresh?.[b.id] || 0;
   const slots = Array.from({ length: b.goal }, (_, i) => i < filled
@@ -262,12 +290,12 @@ function chart(b, solo) {
       <p class="score">${fmt(b.score)}<small>${b.score && Math.abs(b.score) <= 1 ? 'star' : 'stars'}</small></p></div>
     <ol class="grid" aria-hidden="true" style="--cols:${b.goal > 20 ? 10 : b.goal <= 7 ? b.goal : 5}">${slots}</ol>
     <p class="goal ${met ? 'met' : ''}">${met ? `<strong>Earned:</strong> ${reward}` : `${plural(left, 'more star')} until: <strong>${reward}</strong>`}</p>${b.score < 0 ? '\n    <p class="stamp" aria-hidden="true">GROUNDED</p>' : ''}${b.sentence ? `\n    <p class="sentence">${icon('gavel')} <strong>Sentence:</strong> ${esc(b.sentence.reason)}</p>` : ''}
-    ${solo ? '' : `<p class="latest">${last ? `${icon(kindOf(last).art)} ${esc(last.reason || kindOf(last).label)} <span class="hint">${ago(last.at)}</span>` : '<span class="hint">Nothing on the record yet.</span>'}</p>`}
+    ${solo ? (h => `<p class="latest"><strong>Born under ${h.sign}.</strong> Today: ${h.text}</p>`)(horoscope(b.id)) : `<p class="latest">${last ? `${icon(kindOf(last).art)} ${esc(last.reason || kindOf(last).label)} <span class="hint">${ago(last.at)}</span>` : '<span class="hint">Nothing on the record yet.</span>'}</p>`}
     <div class="acts">
       ${S.owner ? `<button class="gold" id="s-${esc(b.id)}" data-act="give" data-kind="star" data-b="${esc(b.id)}">${icon('star')} Add stars</button>
         <button id="x-${esc(b.id)}" data-act="give" data-kind="strike" data-b="${esc(b.id)}">${icon('gone')} Remove stars</button>
         ${met ? `<button id="r-${esc(b.id)}" data-act="reward" data-b="${esc(b.id)}">${icon('gift')} Hand over reward</button>` : ''}${b.score < 0 && !b.sentence ? `<button id="w-${esc(b.id)}" data-act="wheel" data-b="${esc(b.id)}">${icon('gavel')} Spin the wheel</button>` : ''}`
-      : S.party.meta.tips ? `<button id="t-${esc(b.id)}" data-act="tip" data-b="${esc(b.id)}">Tattle</button>` : ''}
+      : S.party.meta.tips ? `<button id="t-${esc(b.id)}" data-act="tip" data-b="${esc(b.id)}">Tattle</button>${b.score < 0 ? (sorry(b.id) ? '<p class="hint">Apology sent. Await judgment.</p>' : `<button id="ap-${esc(b.id)}" data-act="apologize" data-b="${esc(b.id)}">Write an apology</button>`) : ''}` : ''}
       ${solo ? `<button id="rc-${esc(b.id)}" data-act="report" data-b="${esc(b.id)}">Report card</button>${S.owner ? `<button id="e-${esc(b.id)}" data-act="edit" data-b="${esc(b.id)}">Edit</button>` : ''}`
       : `<a class="btn" href="#/p/${S.pid}/b/${esc(b.id)}">Full record</a>`}
     </div></article>`;
@@ -287,13 +315,13 @@ function log(b) {
 function inbox() {
   if (!S.owner) return '';
   const tips = Object.entries(S.inbox).flatMap(([uid, slots]) => Object.entries(slots || {}).filter(([, t]) => t).map(([slot, t]) => ({ ...t, path: `${uid}/${slot}` })))
-    .filter(t => S.party.boards?.[t.board]).sort((a, b) => a.at - b.at);
+    .filter(t => S.party.boards?.[t.board] && (t.kind !== 'bounty' || S.party.bounties?.[t.event])).sort((a, b) => a.at - b.at);
   if (!tips.length) return '';
   return `<section class="paper inbox"><h2>Tattle box</h2><ul>${tips.map(t => {
     const who = esc(S.party.boards[t.board].name), strike = S.party.events?.[t.event];
-    const what = t.kind === 'appeal' ? `Appeal for ${who}${strike?.reason ? `: “${esc(strike.reason)}”` : ''}` : t.kind === 'star' ? `Give ${who} a star` : `Take a star from ${who}`;
-    return `<li class="item">${icon(t.kind === 'star' ? 'star' : 'gone')}<div><strong>${what}</strong><small>${esc(t.from)} says: ${t.text ? esc(t.text) : 'no comment'}</small></div>
-      <span class="row"><button data-act="accept" data-t="${esc(t.path)}">${t.kind === 'appeal' ? 'Give it back' : 'Approve'}</button><button class="link" data-act="toss" data-t="${esc(t.path)}">${t.kind === 'appeal' ? 'Deny' : 'Toss'}</button></span></li>`;
+    const what = t.kind === 'appeal' ? `Appeal for ${who}${strike?.reason ? `: “${esc(strike.reason)}”` : ''}` : t.kind === 'bounty' ? `${who} claims a bounty: “${esc(S.party.bounties[t.event].text)}”` : t.kind === 'apology' ? `Letter of apology from ${who}` : t.kind === 'star' ? `Give ${who} a star` : `Take a star from ${who}`;
+    return `<li class="item">${icon({ star: 'star', bounty: 'star', apology: 'half' }[t.kind] || 'gone')}<div><strong>${what}</strong><small>${esc(t.from)} says: ${t.text ? esc(t.text) : 'no comment'}</small></div>
+      <span class="row"><button data-act="accept" data-t="${esc(t.path)}">${{ appeal: 'Give it back', bounty: 'Pay up', apology: 'Accept (+½)' }[t.kind] || 'Approve'}</button><button class="link" data-act="toss" data-t="${esc(t.path)}">${{ appeal: 'Deny', bounty: 'Deny', apology: 'Reject' }[t.kind] || 'Toss'}</button></span></li>`;
   }).join('')}</ul></section>`;
 }
 
@@ -356,7 +384,7 @@ function keyDialog(key, title) {
 // ---- Report card image ----
 // A blank page with the red trim, plus helpers to write on it.
 const D = '"Titan One", sans-serif', A = 'Andika, sans-serif';
-async function sheet(W, H) {
+async function sheet(W, H, old = false) {
   await Promise.all([document.fonts.load('40px "Titan One"'), document.fonts.load('30px Andika'), document.fonts.load('700 30px Andika')]);
   const c = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = c.getContext('2d');
   const text = (s, x, y, font, color = '#16294A', align = 'left', max) => { g.font = font; g.fillStyle = color; g.textAlign = align; g.fillText(s, x, y, max); };
@@ -378,6 +406,12 @@ async function sheet(W, H) {
     for (const l of lines) { text(l.trim(), x, y, font, color, align, width); y += lead; }
     return y;
   };
+  if (old) { // aged paper for wanted posters
+    g.fillStyle = '#6B4526'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#EAD3A0'; g.fillRect(36, 36, W - 72, H - 72);
+    g.strokeStyle = '#3B2415'; g.lineWidth = 5; g.strokeRect(66, 66, W - 132, H - 132);
+    return { c, g, text, picture, wrap, W, H };
+  }
   g.fillStyle = '#2A64A8'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#D93A2B';
   for (let x = 27; x < W + 27; x += 54) for (const y of [0, H]) { g.beginPath(); g.arc(x, y, 27, 0, 7); g.fill(); }
@@ -398,6 +432,23 @@ async function certificate(back) {
   text(winners.length > 1 ? `Tied, up ${plural(w.net, 'star')} each` : `${plural(w.earned, 'star')} earned, ${fmt(w.lost)} lost`, W / 2, 780, `40px ${A}`, undefined, 'center');
   if (winners.length === 1 && best) wrap(`Honored for: ${best.reason}`, W / 2, 845, 1000, `34px ${A}`, { align: 'center', color: '#4A5D7E' });
   text(`${S.party.meta.name}. Signed, your children`, W / 2, 955, `28px ${A}`, '#4A5D7E', 'center', 1000);
+  return c;
+}
+
+async function wantedPoster(eid) {
+  const e = S.party.events[eid], b = boardStats(e.board);
+  const { c, g, text, picture, wrap, W, H } = await sheet(1080, 1350, true);
+  const ink = '#3B2415', mid = W / 2;
+  text('WANTED', mid, 235, `190px ${D}`, ink, 'center', 840);
+  g.fillStyle = ink; g.fillRect(130, 268, W - 260, 8);
+  g.fillStyle = '#FBF1D8'; g.fillRect(mid - 210, 305, 420, 420);
+  g.strokeStyle = ink; g.lineWidth = 8; g.strokeRect(mid - 210, 305, 420, 420);
+  await picture([b.face, b.foil, 'meh'], mid - 185, 325, 370);
+  text(b.name.toUpperCase(), mid, 835, `96px ${D}`, ink, 'center', 840);
+  text('CRIME:', mid, 890, `34px ${A}`, ink, 'center');
+  const y = wrap(e.reason || 'Something we agreed not to discuss', mid, 955, 820, `700 50px ${A}`, { color: '#A3271B', align: 'center', lead: 58 });
+  wrap(`Last seen near ${hideout(eid)}. May offer unsolicited advice. Approach with snacks.`, mid, Math.max(y, 1010) + 12, 780, `32px ${A}`, { color: ink, align: 'center' });
+  text('REWARD: ½ STAR', mid, 1248, `66px ${D}`, ink, 'center');
   return c;
 }
 
@@ -521,14 +572,25 @@ function burst(el) {
 }
 const P = path => `parties/${S.pid}/${path}`;
 const denied = e => /permission/i.test(e?.message || e?.code || '');
-const failed = e => toast(denied(e) ? 'That was refused. The owner key may have changed; reload the page.' : 'That didn’t save. Check your connection and try again.');
+class Say extends Error {} // a message meant for the person using the app
+const newRules = job => job.catch(e => { throw denied(e) ? new Say('Firebase refused this. Publish the newest database.rules.json in the Rules tab, then try again.') : e; });
+const failed = e => toast(e instanceof Say ? e.message : denied(e) ? 'That was refused. The owner key may have changed; reload the page.' : 'That didn’t save. Check your connection and try again.');
 const addEvent = (id, e) => store.set(P(`events/${id}`), { at: store.now(), ...e });
 
 async function sendTip(tip, name) {
   const used = S.inbox[store.uid] || {};
   const slot = [0, 1, 2, 3, 4].find(i => !used[i]);
-  if (slot === undefined) throw new Error('You have 5 waiting already. Give the owner a chance to catch up.');
+  if (slot === undefined) throw new Say('You have 5 waiting already. Give the owner a chance to catch up.');
   await store.set(`inbox/${S.pid}/${store.uid}/${slot}`, { ...tip, from: name, at: store.now() });
+}
+// Pays out, takes the bounty down, and clears everyone's claims on it.
+async function payBounty(id, board, eventId, by) {
+  const x = S.party.bounties?.[id]; if (!x) return;
+  const claims = Object.entries(S.inbox).flatMap(([uid, slots]) => Object.entries(slots || {}).filter(([, t]) => t?.event === id).map(([slot]) => `inbox/${S.pid}/${uid}/${slot}`));
+  await addEvent(eventId, { board, type: 'star', value: x.value, reason: `Bounty: ${x.text}`, ...(by && { by }) });
+  await store.set(P(`bounties/${id}`), null);
+  await Promise.all(claims.map(path => store.set(path, null)));
+  toast(`${S.party.boards[board].name} collects ${plural(x.value, 'star')}`);
 }
 const myName = d => { const n = d.from?.trim() || S.members[store.uid]?.name || me.name; if (d.from) { me.name = n; saveMe(); } return n; };
 
@@ -543,7 +605,7 @@ const ownerName = d => {
 const forms = {
   async create(d) {
     const pid = newId(), key = newKey(), name = d.name.trim(), party = d.party.trim();
-    if (!name || !party) throw new Error('Fill in both names first.');
+    if (!name || !party) throw new Say('Fill in both names first.');
     me.name = name; saveMe();
     await store.set(`secrets/${pid}`, key);
     await store.set(`admins/${pid}/${store.uid}`, key);
@@ -555,7 +617,7 @@ const forms = {
   },
   async join(d) {
     const id = d.code.trim().match(/(?:^|#\/p\/)([a-z0-9]{10})(?:[/?]|$)/i)?.[1].toLowerCase();
-    if (!id) throw new Error('That doesn’t look like a party link. Codes are 10 letters and numbers.');
+    if (!id) throw new Say('That doesn’t look like a party link. Codes are 10 letters and numbers.');
     location.hash = `#/p/${id}`;
   },
   async hello(d) {
@@ -580,15 +642,33 @@ const forms = {
     await sendTip({ kind: 'appeal', board: form.dataset.b, event: form.dataset.e, ...(text && { text }) }, myName(d));
     dlg.close(); toast('Appeal filed');
   },
+  async bounty(d) {
+    const text = d.text.trim(); if (!text) throw new Say('Describe the challenge first.');
+    await newRules(store.set(P(`bounties/${newId()}`), { text, value: +d.value, at: store.now() }));
+    dlg.close(); toast('Bounty posted');
+  },
+  async claim(d, form) {
+    const id = form.dataset.x, text = d.reason?.trim();
+    if (!S.party.bounties?.[id]) throw new Say('That bounty is already gone.');
+    if (S.owner) { await payBounty(id, d.board, newId(), S.members[store.uid]?.name || me.name); dlg.close(); return; }
+    await newRules(sendTip({ kind: 'bounty', board: d.board, event: id, ...(text && { text }) }, myName(d)));
+    dlg.close(); toast('Claim sent to the owner');
+  },
+  async apology(d, form) {
+    const end = s => s.trim().replace(/[.!]+$/, '');
+    const text = `I am sorry about “${end(d.crime)}”. ${d.defense.trim() ? `In my defense, ${end(d.defense)}. ` : ''}From now on I promise to ${end(d.vow)}.`;
+    await newRules(sendTip({ kind: 'apology', board: form.dataset.b, text: text.slice(0, 300) }, myName(d)));
+    dlg.close(); toast('Apology sent. Await judgment.');
+  },
   async board(d, form) {
     const bid = form.dataset.b || newId(), name = d.name.trim();
-    if (!name) throw new Error('Give them a name first.');
+    if (!name) throw new Say('Give them a name first.');
     const reward = d.reward.trim();
     await store.set(P(`boards/${bid}`), { name, face: d.face, foil: d.foil, goal: +d.goal, ...(reward && { reward }), created: S.party.boards?.[bid]?.created || store.now() });
     dlg.close();
   },
   async settings(d) {
-    const name = d.name.trim(); if (!name) throw new Error('The party needs a name.');
+    const name = d.name.trim(); if (!name) throw new Say('The party needs a name.');
     await store.update(P('meta'), { name, tips: !!d.tips });
     dlg.close();
   },
@@ -597,12 +677,11 @@ const forms = {
       const text = $('[name=text]', row).value.trim(), label = $('[name=label]', row).value.trim();
       // No label: as many whole words as fit in 12 characters.
       const short = text.length <= 12 ? text : text.slice(0, 13).replace(/\s+\S*$/, '').slice(0, 12);
-      if (!text && label) throw new Error(`“${label}” needs a sentence.`);
+      if (!text && label) throw new Say(`“${label}” needs a sentence.`);
       return { label: label || short, text };
     }).filter(w => w.text);
-    if (list.length < 2) throw new Error('The wheel needs at least 2 sentences.');
-    try { await store.set(P('wheel'), list); }
-    catch (e) { throw denied(e) ? new Error('Firebase refused this. Publish the newest database.rules.json in the Rules tab, then save again.') : e; }
+    if (list.length < 2) throw new Say('The wheel needs at least 2 sentences.');
+    await newRules(store.set(P('wheel'), list));
     dlg.close(); toast('Wheel saved');
   },
   async unlock(d) {
@@ -635,11 +714,11 @@ const acts = {
   settings: settingsDialog,
   give: d => giveDialog(d.b, d.kind),
   tip: d => giveDialog(d.b, 'strike', true),
-  chip: (_, el) => { const i = $('#f-reason'); i.value = el.textContent; i.focus(); },
+  chip: (d, el) => { const i = $('#' + (d.to || 'f-reason')); i.value = el.textContent; i.focus(); },
   copy: d => copy(d.text),
   appeal: d => open(`<form data-form="appeal" data-b="${esc(d.b)}" data-e="${esc(d.e)}"><h2>Appeal this decision</h2>
     <p>“${esc(S.party.events[d.e]?.reason || 'No reason given')}”</p>
-    <div><label for="f-reason">Your defense <span class="hint">(optional)</span></label><input id="f-reason" name="reason" maxlength="140" autocomplete="off"><div class="chips">${chips('appeal')}</div></div>${nameField()}${buttons('File appeal')}</form>`),
+    <div><label for="f-reason">Your defense <span class="hint">(optional)</span></label><input id="f-reason" name="reason" maxlength="140" autocomplete="off"><div class="chips"><button type="button" class="gold" data-act="excuse">Make up an excuse</button>${chips('appeal')}</div></div>${nameField()}${buttons('File appeal')}</form>`),
   unlock: () => open(`<form data-form="unlock"><h2>Enter owner key</h2><div><label for="f-key">Owner key</label><input id="f-key" name="key" required autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="STAR-XXXX-XXXX-XXXX-XXXX"></div>${nameField()}${buttons('Unlock')}</form>`),
   share() {
     const url = partyLink(S.pid);
@@ -662,6 +741,9 @@ const acts = {
     const [uid, slot] = d.t.split('/'), t = S.inbox[uid]?.[slot]; if (!t) return;
     if (t.kind === 'appeal') {
       if (S.party.events?.[t.event]?.type === 'strike') await store.update(P(`events/${t.event}`), { type: 'overturned', value: 0 });
+    } else if (t.kind === 'bounty') { await payBounty(t.event, t.board, `t${uid.slice(0, 12)}${slot}${t.at}`, t.from); return;
+    } else if (t.kind === 'apology') {
+      await addEvent(`t${uid.slice(0, 12)}${slot}${t.at}`, { board: t.board, type: 'star', value: 0.5, reason: `Apology accepted: ${t.text}`.replace(/^(.{139}).{2,}$/, '$1…'), by: t.from });
     } else await addEvent(`t${uid.slice(0, 12)}${slot}${t.at}`, { // same tip, same id: a double click can't count twice
       board: t.board, type: t.kind, value: KINDS[t.kind].value, ...(t.text && { reason: t.text }), by: t.from });
     await store.set(`inbox/${S.pid}/${d.t}`, null);
@@ -751,6 +833,48 @@ const acts = {
   },
   'wheel-drop'(_, el) { el.closest('li').remove(); $('#wheel-add').disabled = false; $('#wheel-add').focus(); },
   async 'wheel-reset'() { await store.set(P('wheel'), null); dlg.close(); toast('The original sentences are back'); },
+  bounty: () => open(`<form data-form="bounty"><h2>Post a bounty</h2><div><label for="f-text">Challenge</label><input id="f-text" name="text" maxlength="100" required autocomplete="off" placeholder="Find the remote without calling anyone">
+    <div class="chips">${['Send a photo that isn’t blurry', 'Go one whole dinner with no phone', 'Fix their own Wi-Fi', 'Say “you were right” out loud'].map(t => `<button type="button" data-act="chip" data-to="f-text">${t}</button>`).join('')}</div></div>
+    <fieldset><legend>Worth</legend><div class="picks worth">${[0.5, 1, 2, 3].map(v => `<label><input type="radio" name="value" value="${v}" ${v === 1 ? 'checked' : ''}>${plural(v, 'star')}</label>`).join('')}</div></fieldset>${buttons('Post it')}</form>`),
+  async 'bounty-drop'(d) {
+    const old = S.party.bounties[d.x];
+    await store.set(P(`bounties/${d.x}`), null);
+    toast('Bounty removed', 'Undo', () => store.set(P(`bounties/${d.x}`), old).catch(failed));
+  },
+  claim: d => open(`<form data-form="claim" data-x="${esc(d.x)}"><h2>${S.owner ? 'Award this bounty' : 'Claim this bounty'}</h2><p>“${esc(S.party.bounties[d.x].text)}”, worth ${plural(S.party.bounties[d.x].value, 'star')}</p>
+    <div><label for="f-board">Who did it?</label><select id="f-board" name="board">${rows(S.party.boards).sort((a, b) => a.created - b.created).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('')}</select></div>
+    ${S.owner ? '' : `<div><label for="f-reason">Proof <span class="hint">(optional)</span></label><input id="f-reason" name="reason" maxlength="140" autocomplete="off" placeholder="Ask anyone, they all saw it"></div>${nameField()}`}${buttons(S.owner ? 'Pay up' : 'Send claim')}</form>`),
+  apologize(d) {
+    const crimes = [...new Set(boardStats(d.b).events.filter(e => e.type === 'strike' && e.reason).map(e => e.reason))].slice(0, 5);
+    open(`<form data-form="apology" data-b="${esc(d.b)}"><h2>Letter of apology</h2><p>If an owner accepts it, ${esc(S.party.boards[d.b].name)} earns back half a star.</p>
+      <div><label for="f-crime">I am sorry about…</label><input id="f-crime" name="crime" maxlength="90" required autocomplete="off">${crimes.length ? `<div class="chips">${crimes.map(c => `<button type="button" data-act="chip" data-to="f-crime">${esc(c)}</button>`).join('')}</div>` : ''}</div>
+      <div><label for="f-defense">In my defense… <span class="hint">(optional)</span></label><input id="f-defense" name="defense" maxlength="80" autocomplete="off"></div>
+      <div><label for="f-vow">From now on I promise to…</label><input id="f-vow" name="vow" maxlength="75" required autocomplete="off"><div class="chips">${['ask before giving advice', 'text back in full sentences', 'leave the thermostat alone', 'hold the phone at arm’s length'].map(t => `<button type="button" data-act="chip" data-to="f-vow">${t}</button>`).join('')}</div></div>
+      ${nameField()}${buttons('Beg for forgiveness')}</form>`);
+  },
+  excuse() { const i = $('#f-reason'); i.value = excuse(); i.focus(); },
+  wanted: d => imageDialog('Wanted poster', 'wanted.png', () => wantedPoster(d.e)),
+  versus() {
+    const list = Object.keys(S.party.boards).map(boardStats).sort((a, b) => b.score - a.score);
+    const select = (id, sel) => `<select id="${id}" aria-label="${id === 'v-a' ? 'First' : 'Second'} parent">${list.map((b, i) => `<option value="${esc(b.id)}" ${i === sel ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}</select>`;
+    open(`<div class="stack"><h2>Head to head</h2><div class="versus">${select('v-a', 0)}<strong>vs.</strong>${select('v-b', 1)}</div><div id="tape"></div><div class="row end"><button data-act="close">Close</button></div></div>`);
+    const show = () => {
+      const [a, b] = ['v-a', 'v-b'].map(id => list.find(x => x.id === $('#' + id).value)), ta = tape(a), tb = tape(b);
+      let wa = 0, wb = 0;
+      const body = ta.map(([label, x, more], i) => {
+        const y = tb[i][1], left = x !== y && (x > y) === more, right = x !== y && !left; wa += left; wb += right;
+        return `<tr><td class="${left ? 'win' : ''}">${fmt(x)}</td><th scope="row">${label}</th><td class="${right ? 'win' : ''}">${fmt(y)}</td></tr>`;
+      }).join('');
+      $('#tape').innerHTML = a.id === b.id ? '<p>Pick two different parents. They can’t fight themselves.</p>'
+        : `<div class="corner">${mascot(a.face, a.foil, wa >= wb ? 'joy' : 'sad')}${mascot(b.face, b.foil, wb >= wa ? 'joy' : 'sad')}</div><table><thead class="sr"><tr><th>${esc(a.name)}</th><th>Category</th><th>${esc(b.name)}</th></tr></thead><tbody>${body}</tbody></table>
+          <p class="verdict" role="status">${wa === wb ? `A draw, ${wa} to ${wb}` : `${esc((wa > wb ? a : b).name)} wins, ${Math.max(wa, wb)} to ${Math.min(wa, wb)}`}</p>`;
+    };
+    $('#v-a').onchange = $('#v-b').onchange = show; show();
+  },
+  deal: () => newRules(store.set(P('bingo'), { squares: newSquares() })),
+  redeal: () => confirmDialog('Deal a new card?', 'The current card and its stars are cleared for everyone.', 'Deal', 'redeal-yes'),
+  async 'redeal-yes'() { dlg.close(); await acts.deal(); },
+  mark: d => store.set(P(`bingo/marks/${d.i}`), S.party.bingo.marks?.[d.i] ? null : S.members[store.uid]?.name || me.name || 'Owner'),
   'react-pick': d => open(`<div class="stack"><h2>React</h2><div class="row emoji">${Object.entries(REACTIONS).map(([k, emoji]) => `<button data-act="react" data-e="${esc(d.e)}" data-k="${k}" aria-label="${k}">${emoji}</button>`).join('')}</div><div class="row end"><button data-act="close">Cancel</button></div></div>`),
   async react(d) {
     const mine = S.reactions?.[d.e]?.[store.uid];
