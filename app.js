@@ -302,8 +302,15 @@ function bounties() {
     : claimed.has(x.id) ? '<span class="hint">Claim sent</span>' : S.party.meta.tips ? `<button id="bc-${esc(x.id)}" data-act="claim" data-x="${esc(x.id)}">Claim</button>` : ''}</li>`).join('')}</ul>` : '<p>Set a challenge and let them race for the stars.</p>'}
     ${S.owner ? '<button id="b-bounty" data-act="bounty" style="margin-top:12px">Post a bounty</button>' : ''}</section>`;
 }
+// The biggest loss of the last 30 days, or of all time if everyone has behaved lately. The newest wins a tie.
+function mostWanted(stats) {
+  const crimes = stats.flatMap(b => b.events.filter(e => e.type === 'strike').map(e => ({ ...e, who: b.name }))), recent = crimes.filter(e => e.at > Date.now() - 30 * 864e5);
+  return (recent.length ? recent : crimes).sort((a, b) => a.value - b.value || b.at - a.at)[0];
+}
 function games(stats) {
+  const e = mostWanted(stats);
   return `<section class="paper inbox below"><h2>Games and gossip</h2><ul>
+    ${e ? `<li class="item">${pic('wanted')}<div><strong>Most wanted: ${esc(e.who)}</strong><small>${e.reason ? `“${esc(e.reason)}”<br>` : ''}Reward: ${plural(Math.abs(e.value), 'star')}</small></div><button id="b-wanted" data-act="wanted" data-e="${esc(e.id)}">See poster</button></li>` : ''}
     <li class="item">${pic('gazette')}<div><strong>The Gazette</strong><small>This week’s news, printed and biased</small></div><button id="b-gazette" data-act="gazette">Read it</button></li>
     ${stats.length > 1 ? `<li class="item">${pic('versus')}<div><strong>Head to head</strong><small>Two parents, one tale of the tape</small></div><button id="b-versus" data-act="versus">Compare</button></li>` : ''}
     <li class="item">${pic('bingo')}<div><strong>Parent Bingo</strong><small>One card for the whole party. Best at family gatherings.</small></div><a class="btn" href="#/p/${S.pid}/bingo">Play</a></li></ul></section>`;

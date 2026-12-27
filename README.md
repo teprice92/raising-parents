@@ -16,7 +16,7 @@ Gold star charts for the people who raised you.
 - **Reactions.** Anyone at the party can react to an entry in the record.
 - **Bounties.** Post a challenge worth up to 3 stars. Parents claim it, an owner pays up.
 - **Apology letters.** A grounded parent can write one to earn back half a star.
-- **Wanted posters.** Turn any removed star into a poster.
+- **Wanted posters.** Turn any removed star into a poster. The main page shows the most wanted parent of the last 30 days.
 - **Parent Bingo and Head to head.** One shared bingo card with squares owners can edit, and a stat-by-stat face-off.
 - **Horoscopes.** A new one for each parent every day, on their full record.
 - **Photos.** Owners can add a photo of each parent. It shows in their star, on posters and in the Gazette. Photos are stored in your database, never in this repository, and anyone with the party link can see them.
