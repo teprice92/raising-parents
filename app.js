@@ -991,8 +991,8 @@ const acts = {
     const shown = THEMES[party?.theme] ? party.theme : 'classroom';
     open(`<form data-form="theme"><h2>Pick a theme</h2><div class="picks looks">
       ${party ? tile('', 'Same as the party', shown) : ''}${Object.entries(THEMES).map(([id, t]) => tile(id, t.name, id)).join('')}</div>
-      ${party && S.owner ? '<label class="check"><input type="checkbox" name="all"> Make this the theme for the whole party</label>' : ''}
-      <p class="hint">${party && S.owner ? 'Leave the box empty to change only this device.' : 'This only changes how it looks on this device.'}</p>${buttons('Use this theme')}</form>`);
+      <div class="pin">${party && S.owner ? '<label class="check"><input type="checkbox" name="all"> Make this the theme for the whole party</label>' : ''}
+      <p class="hint">${party && S.owner ? 'Leave the box empty to change only this device.' : 'This only changes how it looks on this device.'}</p>${buttons('Use this theme')}</div></form>`);
   },
   mute() { me.mute = !me.mute; saveMe(); render(); if (!me.mute) play('star'); },
   people() {

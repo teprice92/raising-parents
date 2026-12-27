@@ -19,6 +19,22 @@ export const THEMES = {
     slogan: 'Yelling at the ref since 1960', honor: 'MVP of the Month' },
   space: { name: 'Star Bores', wall: '#2B2460', deep: '#171140', trim: '#A98BF5', rule: '#D8D1F3', tint: '#EFECFB',
     slogan: 'A long story ago, in a minivan far, far away', honor: 'Space Cadet of the Month' },
+  gas: { name: 'Cries Fuel Center', wall: '#9A3412', deep: '#6B220A', trim: '#2EC4B6', rule: '#F2D8CC', tint: '#FCF1EB',
+    slogan: 'Saved $1.40, spent $6 getting here', honor: 'Fuel Points Champion of the Month' },
+  fiesta: { name: 'Fiesta Siesta', wall: '#A3195B', deep: '#700F3D', trim: '#FFB81C', rule: '#F5D0E0', tint: '#FDEEF4',
+    slogan: 'They said it wasn’t that spicy', honor: 'Piñata of the Month' },
+  costcoma: { name: 'Costcoma', wall: '#3D4853', deep: '#283039', trim: '#E31837', rule: '#D9DEE3', tint: '#F1F3F5',
+    slogan: 'We only came for eggs', honor: 'Bulk Buyer of the Month' },
+  despot: { name: 'Home Despot', wall: '#B34700', deep: '#7A3000', trim: '#F5C07A', rule: '#F6DAC4', tint: '#FDF1E8',
+    slogan: 'I don’t need the instructions', honor: 'Handyman of the Month' },
+  airport: { name: 'Dad’s Airport', wall: '#0E5E6F', deep: '#083E4A', trim: '#FFD100', rule: '#C8E1E7', tint: '#E9F4F6',
+    slogan: 'Boarding begins tomorrow', honor: 'Frequent Worrier of the Month' },
+  casino: { name: 'Lost Wages', wall: '#0F5A36', deep: '#083A22', trim: '#E0B23C', rule: '#CBE3D6', tint: '#EBF5F0',
+    slogan: 'Down $200, but the buffet was free', honor: 'High Roller of the Month' },
+  jurassic: { name: 'Jurassic Parents', wall: '#33421F', deep: '#212C12', trim: '#E0402A', rule: '#DADFCB', tint: '#F3F5EC',
+    slogan: 'Clever girl. Can’t open a PDF.', honor: 'Fossil of the Month' },
+  weather: { name: 'The Weather Chanel', wall: '#46586B', deep: '#2E3C4B', trim: '#FFD84A', rule: '#D5DDE5', tint: '#EFF3F6',
+    slogan: 'Smells like rain', honor: 'Meteorologist of the Month' },
 };
 // The version keeps a browser from showing an old picture after one is redrawn.
 export const scenePic = (id, size = '') => `images/${id}${size}.webp?v=${VERSION}`;
