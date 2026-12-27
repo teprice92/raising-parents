@@ -115,6 +115,11 @@ label, legend { display: block; font-weight: 700; margin: 0 0 4px; padding: 0; }
 .acts { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 12px 18px; border-top: 1px solid var(--rule); }
 .acts > * { flex: 1 1 auto; }
 .gold .ic { filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 .5px var(--ink)); }
+.stamp {
+  position: absolute; top: 96px; left: 50%; padding: 4px 18px !important; transform: translateX(-50%) rotate(-9deg);
+  border: 5px solid var(--red); border-radius: 8px; background: #fffffff0; color: var(--red);
+  font: 400 2rem/1.2 var(--display); pointer-events: none; white-space: nowrap;
+}
 .empty { text-align: center; padding: 36px 20px; }
 .empty svg { width: 130px; }
 .empty h2 { font-size: 1.6rem; margin: 8px 0; }

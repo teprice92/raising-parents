@@ -57,7 +57,7 @@ function boardStats(bid) {
   const board = S.party.boards[bid];
   const events = rows(S.party.events).filter(e => e.board === bid).sort((a, b) => b.at - a.at);
   const score = events.reduce((n, e) => n + e.value, 0);
-  const title = score < 0 ? 'On thin ice'
+  const title = score < 0 ? 'Grounded'
     : !events.length ? 'New student'
     : score === 0 ? 'Back to square one'
     : score < 5 ? 'Showing promise'
@@ -201,7 +201,7 @@ function chart(b, solo) {
     <div class="who">${mascot(b.face, b.foil)}<div><h2>${solo ? esc(b.name) : `<a href="#/p/${S.pid}/b/${esc(b.id)}">${esc(b.name)}</a>`}</h2><p>${b.title}</p></div>
       <p class="score">${fmt(b.score)}<small>${b.score && Math.abs(b.score) <= 1 ? 'star' : 'stars'}</small></p></div>
     <ol class="grid" aria-hidden="true" style="--cols:${b.goal > 20 ? 10 : 5}">${slots}</ol>
-    <p class="goal ${met ? 'met' : ''}">${met ? `<strong>Earned:</strong> ${reward}` : `${plural(left, 'more star')} until: <strong>${reward}</strong>`}</p>
+    <p class="goal ${met ? 'met' : ''}">${met ? `<strong>Earned:</strong> ${reward}` : `${plural(left, 'more star')} until: <strong>${reward}</strong>`}</p>${b.score < 0 ? '\n    <p class="stamp" aria-hidden="true">GROUNDED</p>' : ''}
     ${solo ? '' : `<p class="latest">${last ? `${icon(kindOf(last).art)} ${esc(last.reason || kindOf(last).label)} <span class="hint">${ago(last.at)}</span>` : '<span class="hint">Nothing on the record yet.</span>'}</p>`}
     <div class="acts">
       ${S.owner ? `<button class="gold" id="s-${esc(b.id)}" data-act="give" data-kind="star" data-b="${esc(b.id)}">${icon('star')} Add stars</button>
