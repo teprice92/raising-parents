@@ -14,17 +14,20 @@ const IDEAS = {
   appeal: ['I was asleep in that chair, not snoring', 'It was on sale', 'I raised you', 'Nobody told me that was a rule'],
 };
 IDEAS.super = IDEAS.star;
+IDEAS.lessHalf = IDEAS.less3 = IDEAS.strike;
 IDEAS.half = ['Meant well', 'Apologized, then explained why they were right', 'Asked before visiting, from the driveway', 'Gave advice, but it was good advice', 'Almost got the kids’ names in order'];
+// Removals are stored as type 'strike', the name the database rules know them by.
 const KINDS = {
-  star: { label: 'Gold star', value: 1, art: 'star' },
-  half: { label: 'Half star', value: 0.5, art: 'half', type: 'star' }, // saved as a star worth 0.5
-  super: { label: 'Super star', value: 3, art: 'star' },
-  strike: { label: 'Strike', value: -1, art: 'strike' },
-  overturned: { label: 'Strike, overturned on appeal', value: 0, art: 'strike' },
+  star: { label: 'Gold star', pick: 'Gold star', value: 1, art: 'star' },
+  half: { label: 'Half star', pick: 'Half star', value: 0.5, art: 'half', type: 'star' },
+  super: { label: 'Super star', pick: 'Super star', value: 3, art: 'star' },
+  strike: { label: 'Star removed', pick: 'One star', value: -1, art: 'gone' },
+  lessHalf: { label: 'Half star removed', pick: 'Half a star', value: -0.5, art: 'gone', type: 'strike' },
+  less3: { label: 'Three stars removed', pick: 'Three stars', value: -3, art: 'gone', type: 'strike' },
+  overturned: { label: 'Given back on appeal', value: 0, art: 'gone' },
   reward: { label: 'Reward handed over', value: 0, art: 'gift' },
 };
-
-const kindOf = e => e.type === 'star' && e.value === 0.5 ? KINDS.half : KINDS[e.type] || KINDS.star;
+const kindOf = e => Object.entries(KINDS).find(([id, k]) => (k.type || id) === e.type && k.value === e.value)?.[1] || KINDS[e.type] || KINDS.star;
 // 1.5 -> 1½, -0.5 -> −½
 const fmt = n => { const a = Math.abs(n), w = Math.floor(a); return (n < 0 ? '−' : '') + (w || a === w ? w : '') + (a > w ? '½' : ''); };
 
@@ -54,16 +57,13 @@ function boardStats(bid) {
   const board = S.party.boards[bid];
   const events = rows(S.party.events).filter(e => e.board === bid).sort((a, b) => b.at - a.at);
   const score = events.reduce((n, e) => n + e.value, 0);
-  const strikes = events.filter(e => e.type === 'strike' && e.at > Date.now() - 7 * DAY).length;
-  const grounded = strikes >= 3;
-  const title = grounded ? 'Grounded'
-    : score < 0 ? 'On thin ice'
+  const title = score < 0 ? 'On thin ice'
     : !events.length ? 'New student'
     : score === 0 ? 'Back to square one'
     : score < 5 ? 'Showing promise'
     : score < 10 ? 'A pleasure to have in class'
     : score < 20 ? 'Teacher’s pet' : 'Fridge material';
-  return { ...board, id: bid, events, score, strikes, grounded, title };
+  return { ...board, id: bid, events, score, title };
 }
 
 // ---- Routing ----
@@ -202,12 +202,10 @@ function chart(b, solo) {
       <p class="score">${fmt(b.score)}<small>${b.score && Math.abs(b.score) <= 1 ? 'star' : 'stars'}</small></p></div>
     <ol class="grid" aria-hidden="true" style="--cols:${b.goal > 20 ? 10 : 5}">${slots}</ol>
     <p class="goal ${met ? 'met' : ''}">${met ? `<strong>Earned:</strong> ${reward}` : `${plural(left, 'more star')} until: <strong>${reward}</strong>`}</p>
-    <div class="strikes"><span>Strikes this week: ${b.strikes}</span><span class="boxes" aria-hidden="true">${[0, 1, 2].map(i => `<i>${i < b.strikes ? icon('strike') : ''}</i>`).join('')}</span></div>
-    ${b.grounded ? '<p class="stamp" aria-hidden="true">GROUNDED</p>' : ''}
     ${solo ? '' : `<p class="latest">${last ? `${icon(kindOf(last).art)} ${esc(last.reason || kindOf(last).label)} <span class="hint">${ago(last.at)}</span>` : '<span class="hint">Nothing on the record yet.</span>'}</p>`}
     <div class="acts">
-      ${S.owner ? `<button class="gold" id="s-${esc(b.id)}" data-act="give" data-kind="star" data-b="${esc(b.id)}">${icon('star')} Star</button>
-        <button id="x-${esc(b.id)}" data-act="give" data-kind="strike" data-b="${esc(b.id)}">${icon('strike')} Strike</button>
+      ${S.owner ? `<button class="gold" id="s-${esc(b.id)}" data-act="give" data-kind="star" data-b="${esc(b.id)}">${icon('star')} Add stars</button>
+        <button id="x-${esc(b.id)}" data-act="give" data-kind="strike" data-b="${esc(b.id)}">${icon('gone')} Remove stars</button>
         ${met ? `<button id="r-${esc(b.id)}" data-act="reward" data-b="${esc(b.id)}">${icon('gift')} Hand over reward</button>` : ''}`
       : S.party.meta.tips ? `<button id="t-${esc(b.id)}" data-act="tip" data-b="${esc(b.id)}">Tattle</button>` : ''}
       ${solo ? `<button id="rc-${esc(b.id)}" data-act="report" data-b="${esc(b.id)}">Report card</button>${S.owner ? `<button id="e-${esc(b.id)}" data-act="edit" data-b="${esc(b.id)}">Edit</button>` : ''}`
@@ -233,9 +231,9 @@ function inbox() {
   if (!tips.length) return '';
   return `<section class="paper inbox"><h2>Tattle box</h2><ul>${tips.map(t => {
     const who = esc(S.party.boards[t.board].name), strike = S.party.events?.[t.event];
-    const what = t.kind === 'appeal' ? `Appeal for ${who}${strike?.reason ? `: “${esc(strike.reason)}”` : ''}` : `${KINDS[t.kind]?.label} for ${who}`;
-    return `<li class="item">${icon(t.kind === 'star' ? 'star' : 'strike')}<div><strong>${what}</strong><small>${esc(t.from)} says: ${t.text ? esc(t.text) : 'no comment'}</small></div>
-      <span class="row"><button data-act="accept" data-t="${esc(t.path)}">${t.kind === 'appeal' ? 'Overturn strike' : 'Approve'}</button><button class="link" data-act="toss" data-t="${esc(t.path)}">${t.kind === 'appeal' ? 'Deny' : 'Toss'}</button></span></li>`;
+    const what = t.kind === 'appeal' ? `Appeal for ${who}${strike?.reason ? `: “${esc(strike.reason)}”` : ''}` : t.kind === 'star' ? `Give ${who} a star` : `Take a star from ${who}`;
+    return `<li class="item">${icon(t.kind === 'star' ? 'star' : 'gone')}<div><strong>${what}</strong><small>${esc(t.from)} says: ${t.text ? esc(t.text) : 'no comment'}</small></div>
+      <span class="row"><button data-act="accept" data-t="${esc(t.path)}">${t.kind === 'appeal' ? 'Give it back' : 'Approve'}</button><button class="link" data-act="toss" data-t="${esc(t.path)}">${t.kind === 'appeal' ? 'Deny' : 'Toss'}</button></span></li>`;
   }).join('')}</ul></section>`;
 }
 
@@ -255,10 +253,11 @@ const chips = kind => IDEAS[kind].map(t => `<button type="button" data-act="chip
 const nameField = () => S.members[store.uid] ? '' : `<div><label for="f-from">Your name</label><input id="f-from" name="from" maxlength="24" required value="${esc(me.name)}"></div>`;
 
 function giveDialog(bid, kind, tip) {
-  const kinds = tip ? ['star', 'strike'] : ['star', 'half', 'super', 'strike'];
-  open(`<form data-form="${tip ? 'tip' : 'give'}" data-b="${esc(bid)}"><h2>${tip ? 'Tattle on' : 'For'} ${esc(S.party.boards[bid].name)}</h2>
+  const less = kind === 'strike', name = esc(S.party.boards[bid].name);
+  const kinds = tip ? ['star', 'strike'] : less ? ['lessHalf', 'strike', 'less3'] : ['half', 'star', 'super'];
+  open(`<form data-form="${tip ? 'tip' : 'give'}" data-b="${esc(bid)}"><h2>${tip ? `Tattle on ${name}` : less ? `Remove stars from ${name}` : `Add stars for ${name}`}</h2>
     ${tip ? '<p>The owner decides whether it counts.</p>' : ''}
-    <fieldset><legend>${tip ? 'They deserve a' : 'Give a'}</legend><div class="picks kinds">${kinds.map(k => `<label><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}>${icon(KINDS[k].art)}${KINDS[k].label} (${KINDS[k].value > 0 ? '+' : ''}${fmt(KINDS[k].value)})</label>`).join('')}</div></fieldset>
+    <fieldset><legend>${tip ? 'They should' : 'How many'}</legend><div class="picks kinds ${tip ? 'two' : ''}">${kinds.map(k => `<label><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}>${icon(KINDS[k].art)}${tip ? (k === 'star' ? 'Gain a star' : 'Lose a star') : KINDS[k].pick} (${KINDS[k].value > 0 ? '+' : ''}${fmt(KINDS[k].value)})</label>`).join('')}</div></fieldset>
     <div><label for="f-reason">Reason <span class="hint">(optional)</span></label><input id="f-reason" name="reason" maxlength="140" autocomplete="off"><div class="chips" id="chips">${chips(kind)}</div></div>
     ${tip ? nameField() : ''}${buttons(tip ? 'Send to owner' : 'Put it on the record')}</form>`);
 }
@@ -296,7 +295,7 @@ function keyDialog(key, title) {
 // ---- Report card image ----
 async function reportCard(bid) {
   const b = boardStats(bid), recent = b.events.filter(e => e.at > Date.now() - 30 * DAY);
-  const good = recent.filter(e => e.value > 0).reduce((n, e) => n + e.value, 0), bad = recent.filter(e => e.type === 'strike').length;
+  const good = recent.filter(e => e.value > 0).reduce((n, e) => n + e.value, 0), bad = recent.filter(e => e.type === 'strike').reduce((n, e) => n - e.value, 0);
   const r = good + bad ? good / (good + bad) : null;
   const grade = r === null ? 'N/A' : r >= .95 ? 'A+' : r >= .85 ? 'A' : r >= .7 ? 'B' : r >= .5 ? 'C' : r >= .3 ? 'D' : 'F';
   await Promise.all([document.fonts.load('40px "Titan One"'), document.fonts.load('30px Andika'), document.fonts.load('700 30px Andika')]);
@@ -317,7 +316,7 @@ async function reportCard(bid) {
   text(b.title, 400, 430, `36px ${A}`, '#4A5D7E', 'left', 560);
   g.strokeStyle = '#CFE0F2'; g.lineWidth = 3;
   const rule = y => { g.beginPath(); g.moveTo(110, y); g.lineTo(W - 110, y); g.stroke(); };
-  [['Gold stars earned', good], ['Strikes', bad], ['Current total', b.score]].forEach(([k, v], i) => {
+  [['Gold stars earned', good], ['Stars removed', bad], ['Current total', b.score]].forEach(([k, v], i) => {
     const y = 610 + i * 76; text(k, 110, y, `38px ${A}`); text(fmt(v), 640, y, `44px ${D}`, '#16294A', 'right'); g.beginPath(); g.moveTo(110, y + 24); g.lineTo(650, y + 24); g.stroke();
   });
   text(grade, 825, 740, `${grade === 'N/A' ? 100 : 170}px ${D}`, r !== null && r < .5 ? '#C92A1C' : '#1F7A3A', 'center');
@@ -408,7 +407,7 @@ const forms = {
     const by = S.members[store.uid]?.name || me.name;
     dlg.close();
     addEvent(id, { board: form.dataset.b, type: k.type || d.kind, value: k.value, ...(reason && { reason }), ...(by && { by }) }).catch(failed);
-    toast(`${k.label} for ${b.name}`, 'Undo', () => store.set(P(`events/${id}`), null).catch(failed));
+    toast(`${k.label} ${k.value < 0 ? 'from' : 'for'} ${b.name}`, 'Undo', () => store.set(P(`events/${id}`), null).catch(failed));
   },
   async tip(d, form) {
     const text = d.reason.trim();
@@ -464,7 +463,7 @@ const acts = {
   tip: d => giveDialog(d.b, 'strike', true),
   chip: (_, el) => { const i = $('#f-reason'); i.value = el.textContent; i.focus(); },
   copy: d => copy(d.text),
-  appeal: d => open(`<form data-form="appeal" data-b="${esc(d.b)}" data-e="${esc(d.e)}"><h2>Appeal this strike</h2>
+  appeal: d => open(`<form data-form="appeal" data-b="${esc(d.b)}" data-e="${esc(d.e)}"><h2>Appeal this decision</h2>
     <p>“${esc(S.party.events[d.e]?.reason || 'No reason given')}”</p>
     <div><label for="f-reason">Your defense <span class="hint">(optional)</span></label><input id="f-reason" name="reason" maxlength="140" autocomplete="off"><div class="chips">${chips('appeal')}</div></div>${nameField()}${buttons('File appeal')}</form>`),
   unlock: () => open(`<form data-form="unlock"><h2>Enter owner key</h2><div><label for="f-key">Owner key</label><input id="f-key" name="key" required autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="STAR-XXXX-XXXX-XXXX-XXXX"></div>${buttons('Unlock')}</form>`),
@@ -494,7 +493,7 @@ const acts = {
     await store.set(`inbox/${S.pid}/${d.t}`, null);
   },
   toss: d => store.set(`inbox/${S.pid}/${d.t}`, null),
-  'remove-board': d => confirmDialog(`Remove ${esc(S.party.boards[d.b].name)}?`, 'Their stars, strikes and whole record go too. This can’t be undone.', 'Remove', 'remove-board-yes', `data-b="${esc(d.b)}"`),
+  'remove-board': d => confirmDialog(`Remove ${esc(S.party.boards[d.b].name)}?`, 'Their stars and whole record go too. This can’t be undone.', 'Remove', 'remove-board-yes', `data-b="${esc(d.b)}"`),
   async 'remove-board-yes'(d) {
     const patch = { [`boards/${d.b}`]: null };
     rows(S.party.events).filter(e => e.board === d.b).forEach(e => patch[`events/${e.id}`] = null);

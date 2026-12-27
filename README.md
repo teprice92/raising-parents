@@ -5,10 +5,9 @@
 Gold star charts for the people who raised you.
 
 - **Parties and charts.** Start a party, then add a sticker chart for each parent.
-- **Stars and strikes.** Gold star +1, half star +½, super star +3, strike −1, each with an optional reason.
-- **Grounded.** Three strikes in 7 days gets the stamp.
+- **Add or remove stars.** Half, one or three at a time, each with an optional reason.
 - **Rewards.** Set a star goal and a prize, then hand it over when they earn it.
-- **Tattle box.** Guests can suggest stars and strikes, and parents can appeal. An owner decides.
+- **Tattle box.** Guests can suggest adding or removing a star, and parents can appeal a removal. An owner decides.
 - **Report cards.** Save a graded image for the family chat.
 
 Anyone with the party link can look. Only people with the owner key can change boards.

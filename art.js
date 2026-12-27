@@ -63,7 +63,7 @@ export const SPRITES = `<svg width="0" height="0" style="position:absolute" aria
   <symbol id="s-slot" viewBox="0 0 100 100"><polygon points="${outline}" fill="#EAF1F9" stroke="#B4C8DE" stroke-width="3" stroke-dasharray="6 5" stroke-linejoin="round"/></symbol>
   <clipPath id="half"><path d="M0 0h50v100H0z"/></clipPath>
   <symbol id="s-half" viewBox="0 0 100 100"><polygon points="${outline}" fill="#EAF1F9" stroke="#B4C8DE" stroke-width="3" stroke-dasharray="6 5" stroke-linejoin="round"/><g clip-path="url(#half)">${star('gold')}</g></symbol>
-  <symbol id="s-strike" viewBox="0 0 100 100"><path d="M22 20Q48 52 80 82M79 18Q50 46 20 81" fill="none" stroke="#C92A1C" stroke-width="15" stroke-linecap="round"/></symbol>
+  <symbol id="s-gone" viewBox="0 0 100 100"><polygon points="${outline}" fill="#EAF1F9" stroke="#7389A8" stroke-width="5" stroke-linejoin="round"/><path d="M33 55h34" stroke="#C92A1C" stroke-width="13" stroke-linecap="round"/></symbol>
   <symbol id="s-gift" viewBox="0 0 100 100"><path d="M18 46h64v38H18z" fill="#35A853"/><path d="M12 30h76v18H12z" fill="#22803B"/><path d="M43 30h14v54H43z" fill="#FFD84A"/><path d="M50 30C38 6 20 14 30 28zM50 30C62 6 80 14 70 28z" fill="none" stroke="#D99400" stroke-width="7" stroke-linejoin="round"/></symbol>
 </defs></svg>`;
 export const icon = name => `<svg class="ic" aria-hidden="true"><use href="#s-${name}"/></svg>`;
