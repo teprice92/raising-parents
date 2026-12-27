@@ -5,7 +5,7 @@ import { VERSION, UPDATED } from './version.js';
 const $ = (sel, el = document) => el.querySelector(sel);
 const app = $('#app'), dlg = $('#dlg');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const plural = (n, word) => `${n} ${word}${Math.abs(n) === 1 ? '' : 's'}`;
+const plural = (n, word) => `${fmt(n)} ${word}${n && Math.abs(n) <= 1 ? '' : 's'}`;
 const DAY = 864e5;
 
 const IDEAS = {
@@ -14,13 +14,19 @@ const IDEAS = {
   appeal: ['I was asleep in that chair, not snoring', 'It was on sale', 'I raised you', 'Nobody told me that was a rule'],
 };
 IDEAS.super = IDEAS.star;
+IDEAS.half = ['Meant well', 'Apologized, then explained why they were right', 'Asked before visiting, from the driveway', 'Gave advice, but it was good advice', 'Almost got the kids’ names in order'];
 const KINDS = {
   star: { label: 'Gold star', value: 1, art: 'star' },
+  half: { label: 'Half star', value: 0.5, art: 'half', type: 'star' }, // saved as a star worth 0.5
   super: { label: 'Super star', value: 3, art: 'star' },
   strike: { label: 'Strike', value: -1, art: 'strike' },
   overturned: { label: 'Strike, overturned on appeal', value: 0, art: 'strike' },
   reward: { label: 'Reward handed over', value: 0, art: 'gift' },
 };
+
+const kindOf = e => e.type === 'star' && e.value === 0.5 ? KINDS.half : KINDS[e.type] || KINDS.star;
+// 1.5 -> 1½, -0.5 -> −½
+const fmt = n => { const a = Math.abs(n), w = Math.floor(a); return (n < 0 ? '−' : '') + (w || a === w ? w : '') + (a > w ? '½' : ''); };
 
 // ---- What this browser remembers ----
 const MEM = 'raising-parents:me';
@@ -187,18 +193,18 @@ function render() {
 function chart(b, solo) {
   const filled = Math.max(0, Math.min(b.score, b.goal)), fresh = S.fresh?.[b.id] || 0;
   const slots = Array.from({ length: b.goal }, (_, i) => i < filled
-    ? `<li class="${i >= filled - fresh ? 'new' : ''}"><svg class="on"><use href="#s-star"/></svg></li>`
+    ? `<li class="${i + 1 > filled - fresh ? 'new' : ''}"><svg class="on"><use href="#s-${filled - i < 1 ? 'half' : 'star'}"/></svg></li>`
     : '<li><svg><use href="#s-slot"/></svg></li>').join('');
   const last = b.events[0], met = b.score >= b.goal, reward = b.reward ? esc(b.reward) : 'Bragging rights';
   const left = b.goal - b.score;
   return `<article class="paper chart" id="c-${esc(b.id)}">
     <div class="who">${mascot(b.face, b.foil)}<div><h2>${solo ? esc(b.name) : `<a href="#/p/${S.pid}/b/${esc(b.id)}">${esc(b.name)}</a>`}</h2><p>${b.title}</p></div>
-      <p class="score">${String(b.score).replace('-', '−')}<small>${Math.abs(b.score) === 1 ? 'star' : 'stars'}</small></p></div>
+      <p class="score">${fmt(b.score)}<small>${b.score && Math.abs(b.score) <= 1 ? 'star' : 'stars'}</small></p></div>
     <ol class="grid" aria-hidden="true" style="--cols:${b.goal > 20 ? 10 : 5}">${slots}</ol>
     <p class="goal ${met ? 'met' : ''}">${met ? `<strong>Earned:</strong> ${reward}` : `${plural(left, 'more star')} until: <strong>${reward}</strong>`}</p>
     <div class="strikes"><span>Strikes this week: ${b.strikes}</span><span class="boxes" aria-hidden="true">${[0, 1, 2].map(i => `<i>${i < b.strikes ? icon('strike') : ''}</i>`).join('')}</span></div>
     ${b.grounded ? '<p class="stamp" aria-hidden="true">GROUNDED</p>' : ''}
-    ${solo ? '' : `<p class="latest">${last ? `${icon(KINDS[last.type]?.art || 'star')} ${esc(last.reason || KINDS[last.type]?.label)} <span class="hint">${ago(last.at)}</span>` : '<span class="hint">Nothing on the record yet.</span>'}</p>`}
+    ${solo ? '' : `<p class="latest">${last ? `${icon(kindOf(last).art)} ${esc(last.reason || kindOf(last).label)} <span class="hint">${ago(last.at)}</span>` : '<span class="hint">Nothing on the record yet.</span>'}</p>`}
     <div class="acts">
       ${S.owner ? `<button class="gold" id="s-${esc(b.id)}" data-act="give" data-kind="star" data-b="${esc(b.id)}">${icon('star')} Star</button>
         <button id="x-${esc(b.id)}" data-act="give" data-kind="strike" data-b="${esc(b.id)}">${icon('strike')} Strike</button>
@@ -212,7 +218,7 @@ function chart(b, solo) {
 function log(b) {
   const pending = new Set(Object.values(S.inbox[store.uid] || {}).map(t => t?.event));
   return `<section class="paper log"><h2>Permanent record</h2>${b.events.length ? `<ul>${b.events.map(e => {
-    const k = KINDS[e.type] || KINDS.star, tail = e.value > 0 ? `+${e.value}` : e.value < 0 ? `−${-e.value}` : '';
+    const k = kindOf(e), tail = e.value ? (e.value > 0 ? '+' : '') + fmt(e.value) : '';
     return `<li class="item">${icon(k.art)}<div><strong class="${e.type === 'overturned' ? 'void' : ''}">${esc(e.reason || k.label)}</strong>
       <small>${e.reason ? k.label + (tail ? `, ${tail}` : '') : tail} ${e.by ? `from ${esc(e.by)}` : ''} · <time datetime="${new Date(e.at).toISOString()}">${ago(e.at)}</time></small></div>
       ${S.owner ? `<button class="link" id="d-${esc(e.id)}" data-act="erase" data-e="${esc(e.id)}">Erase</button>`
@@ -249,10 +255,10 @@ const chips = kind => IDEAS[kind].map(t => `<button type="button" data-act="chip
 const nameField = () => S.members[store.uid] ? '' : `<div><label for="f-from">Your name</label><input id="f-from" name="from" maxlength="24" required value="${esc(me.name)}"></div>`;
 
 function giveDialog(bid, kind, tip) {
-  const kinds = tip ? ['star', 'strike'] : ['star', 'super', 'strike'];
+  const kinds = tip ? ['star', 'strike'] : ['star', 'half', 'super', 'strike'];
   open(`<form data-form="${tip ? 'tip' : 'give'}" data-b="${esc(bid)}"><h2>${tip ? 'Tattle on' : 'For'} ${esc(S.party.boards[bid].name)}</h2>
     ${tip ? '<p>The owner decides whether it counts.</p>' : ''}
-    <fieldset><legend>${tip ? 'They deserve a' : 'Give a'}</legend><div class="picks kinds">${kinds.map(k => `<label><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}>${icon(KINDS[k].art)}${KINDS[k].label} (${KINDS[k].value > 0 ? '+' : '−'}${Math.abs(KINDS[k].value)})</label>`).join('')}</div></fieldset>
+    <fieldset><legend>${tip ? 'They deserve a' : 'Give a'}</legend><div class="picks kinds">${kinds.map(k => `<label><input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}>${icon(KINDS[k].art)}${KINDS[k].label} (${KINDS[k].value > 0 ? '+' : ''}${fmt(KINDS[k].value)})</label>`).join('')}</div></fieldset>
     <div><label for="f-reason">Reason <span class="hint">(optional)</span></label><input id="f-reason" name="reason" maxlength="140" autocomplete="off"><div class="chips" id="chips">${chips(kind)}</div></div>
     ${tip ? nameField() : ''}${buttons(tip ? 'Send to owner' : 'Put it on the record')}</form>`);
 }
@@ -312,7 +318,7 @@ async function reportCard(bid) {
   g.strokeStyle = '#CFE0F2'; g.lineWidth = 3;
   const rule = y => { g.beginPath(); g.moveTo(110, y); g.lineTo(W - 110, y); g.stroke(); };
   [['Gold stars earned', good], ['Strikes', bad], ['Current total', b.score]].forEach(([k, v], i) => {
-    const y = 610 + i * 76; text(k, 110, y, `38px ${A}`); text(String(v).replace('-', '−'), 640, y, `44px ${D}`, '#16294A', 'right'); g.beginPath(); g.moveTo(110, y + 24); g.lineTo(650, y + 24); g.stroke();
+    const y = 610 + i * 76; text(k, 110, y, `38px ${A}`); text(fmt(v), 640, y, `44px ${D}`, '#16294A', 'right'); g.beginPath(); g.moveTo(110, y + 24); g.lineTo(650, y + 24); g.stroke();
   });
   text(grade, 825, 740, `${grade === 'N/A' ? 100 : 170}px ${D}`, r !== null && r < .5 ? '#C92A1C' : '#1F7A3A', 'center');
   text('Overall grade', 825, 805, `30px ${A}`, '#4A5D7E', 'center');
@@ -401,7 +407,7 @@ const forms = {
     const id = newId(), k = KINDS[d.kind], b = S.party.boards[form.dataset.b], reason = d.reason.trim();
     const by = S.members[store.uid]?.name || me.name;
     dlg.close();
-    addEvent(id, { board: form.dataset.b, type: d.kind, value: k.value, ...(reason && { reason }), ...(by && { by }) }).catch(failed);
+    addEvent(id, { board: form.dataset.b, type: k.type || d.kind, value: k.value, ...(reason && { reason }), ...(by && { by }) }).catch(failed);
     toast(`${k.label} for ${b.name}`, 'Undo', () => store.set(P(`events/${id}`), null).catch(failed));
   },
   async tip(d, form) {

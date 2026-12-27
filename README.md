@@ -5,7 +5,7 @@
 Gold star charts for the people who raised you.
 
 - **Parties and charts.** Start a party, then add a sticker chart for each parent.
-- **Stars and strikes.** Gold star +1, super star +3, strike −1, each with an optional reason.
+- **Stars and strikes.** Gold star +1, half star +½, super star +3, strike −1, each with an optional reason.
 - **Grounded.** Three strikes in 7 days gets the stamp.
 - **Rewards.** Set a star goal and a prize, then hand it over when they earn it.
 - **Tattle box.** Guests can suggest stars and strikes, and parents can appeal. An owner decides.
