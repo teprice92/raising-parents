@@ -37,6 +37,10 @@ export const THEMES = {
     slogan: 'Smells like rain', honor: 'Meteorologist of the Month' },
   hospital: { name: 'Grey Hairs Anatomy', wall: '#0B6E69', deep: '#064844', trim: '#E5383B', rule: '#C6E6E3', tint: '#E9F6F5',
     slogan: 'It’s not contagious, says the one who gave it to everyone', honor: 'Patient Zero of the Month' },
+  onecar: { name: 'Driving Miss Crazy', wall: '#4B4FA6', deep: '#33367A', trim: '#FFD23F', rule: '#D5D6F0', tint: '#EFEFFA',
+    slogan: 'Who moved my seat?', honor: 'Backseat Driver of the Month' },
+  dadmax: { name: 'Dad Max', wall: '#332E2C', deep: '#1D1A19', trim: '#FF8A1F', rule: '#E8DACB', tint: '#FAF3EC',
+    slogan: 'Shots fired over a missed exit', honor: 'Road Warrior of the Month' },
 };
 // The version keeps a browser from showing an old picture after one is redrawn.
 export const scenePic = (id, size = '') => `images/${id}${size}.webp?v=${VERSION}`;
