@@ -35,6 +35,8 @@ export const THEMES = {
     slogan: 'Clever girl. Can’t open a PDF.', honor: 'Fossil of the Month' },
   weather: { name: 'The Weather Chanel', wall: '#46586B', deep: '#2E3C4B', trim: '#FFD84A', rule: '#D5DDE5', tint: '#EFF3F6',
     slogan: 'Smells like rain', honor: 'Meteorologist of the Month' },
+  hospital: { name: 'Grey Hairs Anatomy', wall: '#0B6E69', deep: '#064844', trim: '#E5383B', rule: '#C6E6E3', tint: '#E9F6F5',
+    slogan: 'It’s not contagious, says the one who gave it to everyone', honor: 'Patient Zero of the Month' },
 };
 // The version keeps a browser from showing an old picture after one is redrawn.
 export const scenePic = (id, size = '') => `images/${id}${size}.webp?v=${VERSION}`;
